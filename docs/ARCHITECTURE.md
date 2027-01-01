@@ -46,7 +46,11 @@ depend on `enxio-core`; `enxio-daemon` depends on all three; `enxio-app` depends
     `gb * 1_000_000_000`.
   - `OsProfile`: `linux`, `macos`, `windows`, `custom:<name>`.
   - `PortSpec { name, mode: ingress|egress, port: 1..=65535, protocol: tcp|udp }`.
-  - `VpsSpec::validate()`, `spec_hash()`, `claim_class()` = `SIMULATION`.
+  - `VpsSpec::validate()`: name/port/label slugs, capacity cap, at least one capacity
+    dimension > 0, duplicate port names, port endpoint conflicts (`mode/protocol/port`),
+    label value rules; `spec_hash()`, `claim_class()` = `SIMULATION`.
+  - CLI `--json` on `spec show`, `spec diff`, `spec quota` prints canonical JSON
+    (sorted keys; hashes included) for review workflows.
   - `diff_specs(a, b)` -> `SpecDiff { from_hash, to_hash, changes, diff_hash }`: changes are
     emitted in fixed order (name, os, capacity.disk_gb/ram_gb/vram_gb/nvme_gb, ports sorted
     by name, labels sorted by key) with `before -> after` strings; `diff_hash` is SHA-256

@@ -3,6 +3,29 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.6.0] - 2027-01-01
+
+### Added
+
+- Engineered VPS validation rules (Sprint 1, primary):
+  - port conflict detection: two ports sharing the same `mode/protocol/port` endpoint are
+    rejected (`port conflict: "a" and "b" both use ingress/tcp/443`).
+  - slug rules for spec name, port names, label keys, and `custom:<name>` OS profiles
+    (lowercase `a-z 0-9 - _ .`, max 64 chars); label values must be non-empty, <= 128 chars,
+    without control characters.
+  - specs must set at least one capacity dimension > 0.
+- JSON export for review workflows (Q20, partial): `enxio spec show --json`,
+  `enxio spec diff --json`, `enxio spec quota --json` print canonical JSON (sorted keys,
+  deterministic hashes included).
+- Tests for port conflicts, label/name slugs, zero capacity, custom OS slugs, and `--json`
+  CLI flags; `scripts/verify.sh` checks JSON output keys and rejects an invalid spec with
+  clear error text.
+
+### Changed
+
+- Workspace version bumped to 0.6.0; README, ARCHITECTURE, QUALITY (Q20 partial), ROADMAP
+  updated.
+
 ## [0.5.1] - 2027-01-01
 
 ### Added
