@@ -138,13 +138,15 @@ impl Vm {
         fs::write(self.index_path(), format!("{}\n", json::stringify(&root)))
             .map_err(|e| format!("write index: {}", e))?;
         match &idx.active {
-            Some(a) => fs::write(self.current_path(), format!("{}\n", a))
-                .map_err(|e| format!("write current: {}", e))?,
+            Some(a) => {
+                fs::write(self.current_path(), format!("{}\n", a))
+                    .map_err(|e| format!("write current: {}", e))?;
+            }
             None => {
                 let _ = fs::remove_file(self.current_path());
-                Ok(())
             }
         }
+        Ok(())
     }
 
     pub fn list(&self) -> Result<Vec<VersionEntry>, String> {
