@@ -54,6 +54,36 @@ window behind it:
   `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame), `--tui`
   (interactive terminal), `--version`, `--help`.
 - **Icons:** `assets/icons/` — `enxio.ico` (16–256 px), `enxio-{32,64,128,256,512}.png`.
+- **Version manager:** `enxio vm` / `enxio-launcher` (see below) manages installed versions
+  and launches the active one.
+
+![ENXIO-SERVER native desktop GUI](docs/assets/screenshot-gui.png)
+
+*Real X11 capture of `enxio-app --gui` running from the `v0.4.0` release archive under Xvfb
+with live daemon state (`enxio-serverd` heartbeat + inventory/spec hashes + audit trace).*
+
+## Version manager / launcher
+
+`enxio vm` (also available through `enxio-launcher`) selects, switches, and reinstalls
+versions without touching your data:
+
+```bash
+enxio vm install <extracted-release-dir>   # copies binaries + VERSION into ~/.enxio/versions/<v>/
+enxio vm list                              # installed versions, active marker, data dir
+enxio vm use <version>                     # switch active version (instant)
+enxio vm reinstall <version> --from <dir>  # replace binaries of an installed version
+enxio vm current                           # print active version
+enxio vm data                              # show user data dir + file count/size
+enxio vm remove <version>                  # remove a non-active version
+enxio-launcher launch app                  # launch active version's enxio-app
+```
+
+- Versions live in `~/.enxio/versions/<version>/` (override home with `ENXIO_HOME` or
+  `--home <dir>`); the index is `~/.enxio/versions.json` + `~/.enxio/current`.
+- **User data is safe:** everything under `~/.enxio/data/` is never modified or removed by
+  install, switch, reinstall, or remove operations (covered by unit tests and `verify.sh`).
+- `enxio-launcher` is the small launcher binary: `list`, `install`, `use`, `reinstall`,
+  `remove`, `current`, `data`, and `launch <app|cli|daemon>` run the active version's binary.
 
 ### Short CLI demo (WebM / MP4)
 
@@ -62,8 +92,8 @@ window behind it:
 [Play WebM clip](docs/assets/cli-demo.webm) · [Play MP4 clip](docs/assets/cli-demo.mp4) — ~10 s
 walkthrough: `selfcheck` → `spec diff` → `spec quota` → `capsule plan` → `router plan` →
 `enxio-serverd` ticks → `enxio-app --once`. All outputs are deterministic and captured from the
-`v0.3.1` release archive; the app is currently a terminal dashboard (native desktop GUI is
-tracked as Q6 in [docs/QUALITY.md](docs/QUALITY.md)).
+`v0.3.1` release archive. Since v0.4.0 `enxio-app` also opens a native desktop window (see
+[Desktop app](#desktop-app-enxio-app)).
 
 ## Hard boundaries (non-negotiable)
 
@@ -82,7 +112,7 @@ tracked as Q6 in [docs/QUALITY.md](docs/QUALITY.md)).
 | `enxio-core` | Deterministic spec engine, SHA-256, canonical JSON, proof trace |
 | `enxio-capsule` | Isolated capsule policy, allowlist evaluation, materialization, audit |
 | `enxio-router` | Opt-in VPS inventory manifests, merge/split/reconfigure, attestation |
-| `enxio-daemon` | `enxio` CLI + `enxio-serverd` daemon |
+| `enxio-daemon` | `enxio` CLI + `enxio-serverd` daemon + `enxio-launcher` version manager |
 | `enxio-app` | `enxio-app` terminal dashboard |
 
 Zero external crate dependencies: the workspace builds offline with the Rust standard library only.

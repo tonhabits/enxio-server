@@ -13,6 +13,7 @@ BIN_DIR="${CARGO_TARGET_DIR:-target}/debug"
 ENXIO="$BIN_DIR/enxio"
 SERVERD="$BIN_DIR/enxio-serverd"
 APP="$BIN_DIR/enxio-app"
+LAUNCHER="$BIN_DIR/enxio-launcher"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -21,6 +22,7 @@ echo "== version =="
 "$ENXIO" --version
 "$SERVERD" --version
 "$APP" --version
+"$LAUNCHER" --version
 
 echo "== selfcheck =="
 "$ENXIO" selfcheck | tee "$TMP/selfcheck1.txt"
@@ -88,13 +90,38 @@ diff -u "$TMP/app1.txt" "$TMP/app2.txt"
 grep -q "Exodus Router" "$TMP/app1.txt"
 grep -q "Engineered VPS" "$TMP/app1.txt"
 
+echo "== version manager =="
+VHOME="$TMP/vm-home"
+mkdir -p "$VHOME/data"
+echo '{"keep":true}' > "$VHOME/data/user.json"
+SRC1="$TMP/src-0.9.0"
+mkdir -p "$SRC1"
+cp "$ENXIO" "$SERVERD" "$APP" "$LAUNCHER" "$SRC1/"
+echo "0.9.0" > "$SRC1/VERSION"
+"$ENXIO" vm install "$SRC1" --home "$VHOME" | tee "$TMP/vm-install.txt"
+grep -q "INSTALLED version=0.9.0" "$TMP/vm-install.txt"
+"$ENXIO" vm current --home "$VHOME" | grep -q "0.9.0"
+"$ENXIO" vm list --home "$VHOME" | grep -q "0.9.0"
+"$LAUNCHER" list --home "$VHOME" | grep -q "0.9.0"
+SRC2="$TMP/src-0.9.0b"
+cp -r "$SRC1" "$SRC2"
+echo "reinstalled" >> "$SRC2/enxio"
+"$ENXIO" vm reinstall 0.9.0 --from "$SRC2" --home "$VHOME" | grep -q "data_preserved=true"
+grep -q '"keep":true' "$VHOME/data/user.json"
+if "$ENXIO" vm remove 0.9.0 --home "$VHOME" >/dev/null 2>&1; then
+  echo "removing active version must fail" >&2; exit 1
+fi
+"$ENXIO" vm data --home "$VHOME" | grep -q "files=1"
+ENXIO_HOME="$VHOME" "$LAUNCHER" launch app --once | grep -q "ENXIO-SERVER"
+
 echo "== README visual docs =="
-for asset in docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png; do
+for asset in docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/screenshot-gui.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png; do
   [ -s "$asset" ] || { echo "missing visual asset: $asset" >&2; exit 1; }
 done
 grep -q "docs/assets/visions-architecture.gif" README.md
 grep -q "docs/assets/screenshot-cli.png" README.md
 grep -q "docs/assets/screenshot-dashboard.png" README.md
+grep -q "docs/assets/screenshot-gui.png" README.md
 grep -q "docs/assets/cli-demo.webm" README.md
 gif_bytes=$(wc -c < docs/assets/visions-architecture.gif)
 [ "$gif_bytes" -le 5242880 ] || { echo "GIF exceeds 5 MB: $gif_bytes" >&2; exit 1; }

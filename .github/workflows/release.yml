@@ -69,7 +69,8 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           DIR="dist/enxio-${TAG}-linux-x86_64"
           mkdir -p "$DIR/examples" "$DIR/docs" "$DIR/assets" "$DIR/packaging" "$DIR/scripts"
-          cp target/release/enxio target/release/enxio-serverd target/release/enxio-app "$DIR/"
+          cp target/release/enxio target/release/enxio-serverd target/release/enxio-app target/release/enxio-launcher "$DIR/"
+          echo "${TAG#v}" > "$DIR/VERSION"
           cp README.md LICENSE CHANGELOG.md "$DIR/"
           cp examples/*.json "$DIR/examples/"
           cp -r docs/. "$DIR/docs/"
@@ -77,7 +78,7 @@ jobs:
           cp packaging/enxio-app.desktop "$DIR/packaging/"
           cp scripts/install-desktop.sh "$DIR/scripts/"
           chmod +x "$DIR/scripts/install-desktop.sh"
-          (cd "$DIR" && { printf '%s\n' enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md; find examples docs assets packaging scripts -type f | LC_ALL=C sort; } | xargs sha256sum > SHA256SUMS.txt)
+          (cd "$DIR" && { printf '%s\n' enxio enxio-serverd enxio-app enxio-launcher VERSION README.md LICENSE CHANGELOG.md; find examples docs assets packaging scripts -type f | LC_ALL=C sort; } | xargs sha256sum > SHA256SUMS.txt)
           tar -czf "dist/enxio-${TAG}-linux-x86_64.tar.gz" -C dist "enxio-${TAG}-linux-x86_64"
           ls -lh dist
 
@@ -96,19 +97,22 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$dir/docs" | Out-Null
           New-Item -ItemType Directory -Force -Path "$dir/assets" | Out-Null
           New-Item -ItemType Directory -Force -Path "$dir/packaging" | Out-Null
-          Copy-Item target/release/enxio.exe, target/release/enxio-serverd.exe, target/release/enxio-app.exe "$dir/"
+          New-Item -ItemType Directory -Force -Path "$dir/scripts" | Out-Null
+          Copy-Item target/release/enxio.exe, target/release/enxio-serverd.exe, target/release/enxio-app.exe, target/release/enxio-launcher.exe "$dir/"
+          Set-Content -Path "$dir/VERSION" -Value ($tag -replace '^v', '') -Encoding ascii
           Copy-Item README.md, LICENSE, CHANGELOG.md "$dir/"
           Copy-Item examples/*.json "$dir/examples/"
           Copy-Item docs/* "$dir/docs/" -Recurse -Force
           Copy-Item assets/* "$dir/assets/" -Recurse -Force
           Copy-Item packaging/enxio-app.desktop "$dir/packaging/"
-          $files = @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md")
+          Copy-Item scripts/install-desktop.sh "$dir/scripts/"
+          $files = @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "enxio-launcher.exe", "VERSION", "README.md", "LICENSE", "CHANGELOG.md")
           $files += (Get-ChildItem "$dir/examples/*.json" | ForEach-Object { "examples/$($_.Name)" })
           $docsRoot = (Resolve-Path "$dir/docs").Path
           $files += (Get-ChildItem "$dir/docs" -Recurse -File | ForEach-Object { "docs/" + $_.FullName.Substring($docsRoot.Length + 1) -replace '\\', '/' })
           $assetsRoot = (Resolve-Path "$dir/assets").Path
           $files += (Get-ChildItem "$dir/assets" -Recurse -File | ForEach-Object { "assets/" + $_.FullName.Substring($assetsRoot.Length + 1) -replace '\\', '/' })
-          $files += @("packaging/enxio-app.desktop")
+          $files += @("packaging/enxio-app.desktop", "scripts/install-desktop.sh")
           $hashes = @()
           foreach ($f in $files) {
             $h = (Get-FileHash -Algorithm SHA256 (Join-Path $dir $f)).Hash.ToLower()
@@ -129,6 +133,7 @@ jobs:
           & "$dir/enxio.exe" selfcheck
           & "$dir/enxio.exe" spec validate examples/spec-100tb.json
           & "$dir/enxio.exe" router verify examples/router-inventory.json
+          & "$dir/enxio-launcher.exe" --version
           & "$dir/enxio-serverd.exe" --state-dir "$env:TEMP/enxio-smoke-state" --ticks 2 --interval-ms 0
           & "$dir/enxio-app.exe" --once --state-dir "$env:TEMP/enxio-smoke-state" | Select-String "Exodus Router"
           $guiOutFile = Join-Path $env:TEMP "enxio-gui-smoke.txt"
@@ -142,7 +147,7 @@ jobs:
           $z = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
           $names = @($z.Entries | ForEach-Object { $_.FullName })
           $z.Dispose()
-          foreach ($need in @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md", "SHA256SUMS.txt", "examples/spec-100tb.json", "examples/router-inventory.json", "docs/VISION.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/ROADMAP.md", "docs/INSIGHTS.md", "docs/QUALITY.md", "docs/INSIGHTS-VPS.md", "docs/assets/visions-architecture.gif", "docs/assets/visions-architecture.svg", "docs/assets/screenshot-cli.png", "docs/assets/screenshot-dashboard.png", "docs/assets/cli-demo.webm", "docs/assets/cli-demo.mp4", "docs/assets/cli-demo-poster.png", "assets/icons/enxio.ico", "assets/icons/enxio-256.png", "assets/icons/enxio-512.png", "packaging/enxio-app.desktop")) {
+          foreach ($need in @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "enxio-launcher.exe", "VERSION", "README.md", "LICENSE", "CHANGELOG.md", "SHA256SUMS.txt", "examples/spec-100tb.json", "examples/router-inventory.json", "docs/VISION.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/ROADMAP.md", "docs/INSIGHTS.md", "docs/QUALITY.md", "docs/INSIGHTS-VPS.md", "docs/assets/visions-architecture.gif", "docs/assets/visions-architecture.svg", "docs/assets/screenshot-cli.png", "docs/assets/screenshot-dashboard.png", "docs/assets/screenshot-gui.png", "docs/assets/cli-demo.webm", "docs/assets/cli-demo.mp4", "docs/assets/cli-demo-poster.png", "assets/icons/enxio.ico", "assets/icons/enxio-256.png", "assets/icons/enxio-512.png", "packaging/enxio-app.desktop", "scripts/install-desktop.sh")) {
             if (-not ($names | Where-Object { $_ -like "*/$need" })) { throw "Windows archive missing $need" }
           }
           $bad = 0
@@ -219,6 +224,9 @@ jobs:
           - Desktop app: native GUI (Linux X11, Windows Win32 without console window), app
             icons (`assets/icons/`), `.desktop` entry + install script; GUI smoke-tested
             under `xvfb-run` (Linux) and on Windows CI.
+          - Version manager: `enxio vm` + `enxio-launcher` (install/use/reinstall/remove/
+            current/data/launch) with user data under `~/.enxio/data/` preserved; archives
+            smoke-tested by installing themselves into a temporary `ENXIO_HOME`.
 
           ## Archives (SHA-256)
           EOF
