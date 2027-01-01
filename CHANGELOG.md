@@ -3,6 +3,23 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.2.0] - 2027-01-01
+
+### Added
+
+- Engineered VPS spec diff engine (Sprint 1, primary): `diff_specs(a, b)` in `enxio-core`
+  produces deterministic field-level changes in fixed order (name, os, capacity dimensions,
+  sorted ports, sorted labels) plus `from_hash`, `to_hash`, and a SHA-256 `diff_hash` over
+  the canonical diff.
+- CLI `enxio spec diff <from> <to>` printing the deterministic diff and `diff_hash`;
+  validates both specs first, exit 2 on missing arguments.
+- Unit tests for identical/empty diff, deterministic change ordering, added/removed ports
+  and labels; `scripts/verify.sh` determinism and non-empty-diff checks.
+
+### Changed
+
+- Workspace version bumped to 0.2.0; docs (ARCHITECTURE, ROADMAP, README) updated.
+
 ## [0.1.1] - 2027-01-01
 
 ### Added

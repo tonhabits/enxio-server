@@ -3,7 +3,7 @@
 use enxio_capsule::{append_audit, materialize, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
-use enxio_core::spec::{Capacity, OsProfile, PortSpec, VpsSpec, TARGET_GB};
+use enxio_core::spec::{diff_specs, Capacity, OsProfile, PortSpec, VpsSpec, TARGET_GB};
 use enxio_core::trace::ProofTrace;
 use enxio_core::VERSION;
 use enxio_router::{Inventory, RouterOp};
@@ -21,6 +21,7 @@ USAGE:
   enxio selfcheck
   enxio spec validate <file>
   enxio spec show <file>
+  enxio spec diff <from> <to>
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
@@ -149,11 +150,45 @@ fn cmd_selfcheck() -> i32 {
 
 fn cmd_spec(args: &[String]) -> i32 {
     if args.is_empty() {
-        eprintln!("usage: enxio spec <validate|show> <file>");
+        eprintln!("usage: enxio spec <validate|show|diff> <file>");
         return 2;
     }
     let sub = args[0].as_str();
     let pos = positionals(&args[1..], &[]);
+    if sub == "diff" {
+        if pos.len() < 2 {
+            eprintln!("error: spec diff requires <from> <to>");
+            return 2;
+        }
+        let load = |path: &str| -> Result<VpsSpec, String> {
+            let value = read_json(path)?;
+            VpsSpec::from_json(&value)
+        };
+        let a = match load(&pos[0]) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: {}", e);
+                return 1;
+            }
+        };
+        let b = match load(&pos[1]) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: {}", e);
+                return 1;
+            }
+        };
+        let mut errors = a.validate();
+        errors.extend(b.validate());
+        if !errors.is_empty() {
+            for e in &errors {
+                eprintln!("ERROR: {}", e);
+            }
+            return 1;
+        }
+        print!("{}", diff_specs(&a, &b).render());
+        return 0;
+    }
     let file = match pos.first() {
         Some(f) => f.clone(),
         None => {
@@ -728,6 +763,34 @@ mod tests {
     #[test]
     fn unknown_command_is_usage_error() {
         assert_eq!(run_cli(&["nope".to_string()]), 2);
+    }
+
+    #[test]
+    fn spec_diff_cli() {
+        let a = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        let b = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-small.json");
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "diff".to_string(),
+                a.to_string(),
+                a.to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "diff".to_string(),
+                a.to_string(),
+                b.to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["spec".to_string(), "diff".to_string(), a.to_string()]),
+            2
+        );
     }
 
     #[test]

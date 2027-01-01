@@ -51,6 +51,7 @@ target/debug/enxio selfcheck
 # Engineered VPS spec (Vision 2)
 target/debug/enxio spec validate examples/spec-100tb.json
 target/debug/enxio spec show examples/spec-100tb.json
+target/debug/enxio spec diff examples/spec-100tb.json examples/spec-small.json
 
 # Exodus Router inventory (Vision 1)
 target/debug/enxio router verify examples/router-inventory.json

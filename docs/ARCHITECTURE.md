@@ -47,6 +47,10 @@ depend on `enxio-core`; `enxio-daemon` depends on all three; `enxio-app` depends
   - `OsProfile`: `linux`, `macos`, `windows`, `custom:<name>`.
   - `PortSpec { name, mode: ingress|egress, port: 1..=65535, protocol: tcp|udp }`.
   - `VpsSpec::validate()`, `spec_hash()`, `claim_class()` = `SIMULATION`.
+  - `diff_specs(a, b)` -> `SpecDiff { from_hash, to_hash, changes, diff_hash }`: changes are
+    emitted in fixed order (name, os, capacity.disk_gb/ram_gb/vram_gb/nvme_gb, ports sorted
+    by name, labels sorted by key) with `before -> after` strings; `diff_hash` is SHA-256
+    over canonical JSON of the diff. CLI: `enxio spec diff <from> <to>`.
 
 ## enxio-capsule
 
