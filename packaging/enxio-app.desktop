@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ENXIO-SERVER
+GenericName=VPS Control Plane
+Comment=Deterministic control plane for Exodus Router and Engineered VPS
+Exec=enxio-app
+Icon=enxio
+Terminal=false
+Categories=Development;Network;System;
+StartupWMClass=EnxioServerWindow

@@ -12,6 +12,9 @@ permissions:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    # macOS runs on pushes to main (and manual dispatch) so macOS runner queue/cancel
+    # glitches cannot block pull-request merges; Linux and Windows gate every PR.
+    if: ${{ !(runner.os == 'macOS' && github.event_name == 'pull_request') }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +42,12 @@ jobs:
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux X11 + Xvfb for GUI build/smoke
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev xvfb x11-utils
 
       - name: Tests (all crates)
         run: cargo test --workspace --locked
@@ -69,3 +78,6 @@ jobs:
           ./target/debug/enxio-serverd.exe --state-dir "$TEMP/enxio-state" --ticks 2 --interval-ms 0
           ./target/debug/enxio.exe daemon status --state-dir "$TEMP/enxio-state" | grep -q "trace: OK records=2"
           ./target/debug/enxio-app.exe --once --state-dir "$TEMP/enxio-state" | grep -q "Exodus Router"
+          GUI_OUT=$(./target/debug/enxio-app.exe --gui --gui-exit-after-ms 2500 --state-dir "$TEMP/enxio-gui-state")
+          echo "$GUI_OUT"
+          echo "$GUI_OUT" | grep -q "gui window created"

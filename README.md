@@ -1,5 +1,7 @@
 # ENXIO-SERVER
 
+<img src="assets/icons/enxio-128.png" width="96" height="96" alt="ENXIO-SERVER icon" align="right">
+
 **my vps, your vps, our vps(s)**
 
 ENXIO-SERVER is a deterministic, zero-LLM control plane for two separate visions:
@@ -33,6 +35,25 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
 
 *`enxio-app --once` terminal dashboard reading daemon heartbeat and audit trace.*
+
+## Desktop app (`enxio-app`)
+
+`enxio-app` ships a **native desktop window** — double-click to open, no terminal or console
+window behind it:
+
+- **Windows:** Win32 GDI window compiled with `#![windows_subsystem = "windows"]` (no console),
+  window + taskbar icon from the embedded icon resource, fatal errors written to
+  `%USERPROFILE%\.enxio\logs\enxio-app.log` and shown in a native dialog.
+- **Linux:** X11 window (libX11) with `_NET_WM_ICON` window icon; install the launcher entry
+  and icons for your user with `scripts/install-desktop.sh` (creates
+  `~/.local/share/applications/enxio-app.desktop` + hicolor icons + `~/.local/bin` binaries).
+  Errors are logged to `~/.enxio/logs/enxio-app.log` and printed to stderr.
+- **Keys:** `R` refresh, `Q` / `Esc` quit; the dashboard auto-refreshes every 2 s and shows
+  daemon heartbeat, audit trace status, and both vision summaries.
+- **Modes:** `enxio-app` (GUI when a display is available), `--gui`,
+  `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame), `--tui`
+  (interactive terminal), `--version`, `--help`.
+- **Icons:** `assets/icons/` — `enxio.ico` (16–256 px), `enxio-{32,64,128,256,512}.png`.
 
 ### Short CLI demo (WebM / MP4)
 
@@ -92,6 +113,7 @@ target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-c
 target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 0
 target/debug/enxio daemon status --state-dir /tmp/enxio-state
 target/debug/enxio-app --once --state-dir /tmp/enxio-state
+target/debug/enxio-app --state-dir /tmp/enxio-state   # native desktop GUI (needs display)
 ```
 
 Run the full verification suite:

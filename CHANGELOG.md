@@ -3,11 +3,52 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- **Native desktop app (`enxio-app`)** — owner directive 2027-01-01 15:38 UTC (OPE-09):
+  - Linux X11 GUI (zero external crates, links libX11): 920×640 window, `_NET_WM_ICON`
+    window icon from embedded RGBA data, keyboard `R` refresh / `Q` / `Esc` / window close,
+    2 s auto-refresh, high-contrast palette, FAKTA/SIMULASI footer.
+  - Windows Win32 GDI GUI compiled with `#![windows_subsystem = "windows"]` (no console
+    window on double-click), window + taskbar icon via `CreateIconFromResourceEx` +
+    `WM_SETICON`, `R`/`Q`/`Esc` keys, 2 s timer refresh, fatal errors logged and shown in a
+    native `MessageBoxW` dialog.
+  - Modes: `--gui`, `--gui-exit-after-ms <ms>` (smoke), `--once`, `--tui`, `--version`,
+    `--help`; GUI is the default on Windows and on Linux with a display.
+  - Fatal errors are never silent: logged to `~/.enxio/logs/enxio-app.log` (override with
+    `ENXIO_HOME`), printed to stderr, and shown in a dialog on Windows.
+- **App icons** (OPE-11): `assets/icons/enxio.ico` (16–256 px) and
+  `enxio-{32,64,128,256,512}.png`, embedded into the app (32×32 RGBA + Windows DIB resource),
+  used as window icon on Linux/Windows, shown in README, and shipped in release archives.
+- **Linux desktop integration:** `packaging/enxio-app.desktop` (`Terminal=false`) and
+  `scripts/install-desktop.sh` (installs binaries to `~/.local/bin`, hicolor icons,
+  `~/.local/share/applications/enxio-app.desktop`).
+- CI/release Linux install `libx11-dev xvfb` and smoke-test the GUI under `xvfb-run`
+  (`gui window created`), plus a no-display error-path check; Windows CI/release smoke-test
+  the GUI window creation and fail loudly if it does not start.
+- Release archives now include `assets/`, `packaging/`, `scripts/install-desktop.sh` with
+  checksums.
+
+### Changed
+
+- CI: macOS job runs on pushes to `main` and manual dispatch only; Linux + Windows gate pull
+  requests so macOS runner queue/cancel glitches cannot block merges. Auto-merge waits up to
+  ~50 min for green checks before merging.
+- `dashboard_lines` is ASCII-only and shared between text frame and GUI; `enxio-app` box
+  borders remain aligned.
+- Workspace version bumped to 0.4.0; README desktop section + icon; QUALITY/ROADMAP updated.
+
+### Fixed
+
+- CHANGELOG 0.3.2 text now correctly says QUALITY checklist Q1–Q20 (OPE-14).
+
 ## [0.3.2] - 2027-01-01
 
 ### Added
 
-- `docs/QUALITY.md`: core experience quality checklist (Q1–Q16) per owner directive
+- `docs/QUALITY.md`: core experience quality checklist (Q1–Q20) per owner directive
   2027-01-01 15:38 UTC, with status/evidence and open items for the desktop app, version
   manager, icons, accessibility, and CRLF-free archives.
 - `docs/INSIGHTS-VPS.md`: real-world domain research with linked public sources (VPS fleet

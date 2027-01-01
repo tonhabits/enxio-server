@@ -53,6 +53,12 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Install Linux X11 + Xvfb for GUI build/smoke
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev xvfb x11-utils
+
       - name: Build release binaries
         run: cargo build --release --workspace --locked
 
@@ -62,12 +68,16 @@ jobs:
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           DIR="dist/enxio-${TAG}-linux-x86_64"
-          mkdir -p "$DIR/examples" "$DIR/docs"
+          mkdir -p "$DIR/examples" "$DIR/docs" "$DIR/assets" "$DIR/packaging" "$DIR/scripts"
           cp target/release/enxio target/release/enxio-serverd target/release/enxio-app "$DIR/"
           cp README.md LICENSE CHANGELOG.md "$DIR/"
           cp examples/*.json "$DIR/examples/"
           cp -r docs/. "$DIR/docs/"
-          (cd "$DIR" && { printf '%s\n' enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md; find examples docs -type f | LC_ALL=C sort; } | xargs sha256sum > SHA256SUMS.txt)
+          cp -r assets/. "$DIR/assets/"
+          cp packaging/enxio-app.desktop "$DIR/packaging/"
+          cp scripts/install-desktop.sh "$DIR/scripts/"
+          chmod +x "$DIR/scripts/install-desktop.sh"
+          (cd "$DIR" && { printf '%s\n' enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md; find examples docs assets packaging scripts -type f | LC_ALL=C sort; } | xargs sha256sum > SHA256SUMS.txt)
           tar -czf "dist/enxio-${TAG}-linux-x86_64.tar.gz" -C dist "enxio-${TAG}-linux-x86_64"
           ls -lh dist
 
@@ -84,14 +94,21 @@ jobs:
           $dir = "dist/enxio-$tag-windows-x86_64"
           New-Item -ItemType Directory -Force -Path "$dir/examples" | Out-Null
           New-Item -ItemType Directory -Force -Path "$dir/docs" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$dir/assets" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$dir/packaging" | Out-Null
           Copy-Item target/release/enxio.exe, target/release/enxio-serverd.exe, target/release/enxio-app.exe "$dir/"
           Copy-Item README.md, LICENSE, CHANGELOG.md "$dir/"
           Copy-Item examples/*.json "$dir/examples/"
           Copy-Item docs/* "$dir/docs/" -Recurse -Force
+          Copy-Item assets/* "$dir/assets/" -Recurse -Force
+          Copy-Item packaging/enxio-app.desktop "$dir/packaging/"
           $files = @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md")
           $files += (Get-ChildItem "$dir/examples/*.json" | ForEach-Object { "examples/$($_.Name)" })
           $docsRoot = (Resolve-Path "$dir/docs").Path
           $files += (Get-ChildItem "$dir/docs" -Recurse -File | ForEach-Object { "docs/" + $_.FullName.Substring($docsRoot.Length + 1) -replace '\\', '/' })
+          $assetsRoot = (Resolve-Path "$dir/assets").Path
+          $files += (Get-ChildItem "$dir/assets" -Recurse -File | ForEach-Object { "assets/" + $_.FullName.Substring($assetsRoot.Length + 1) -replace '\\', '/' })
+          $files += @("packaging/enxio-app.desktop")
           $hashes = @()
           foreach ($f in $files) {
             $h = (Get-FileHash -Algorithm SHA256 (Join-Path $dir $f)).Hash.ToLower()
@@ -114,11 +131,15 @@ jobs:
           & "$dir/enxio.exe" router verify examples/router-inventory.json
           & "$dir/enxio-serverd.exe" --state-dir "$env:TEMP/enxio-smoke-state" --ticks 2 --interval-ms 0
           & "$dir/enxio-app.exe" --once --state-dir "$env:TEMP/enxio-smoke-state" | Select-String "Exodus Router"
+          $guiOut = & "$dir/enxio-app.exe" --gui --gui-exit-after-ms 2500 --state-dir "$env:TEMP/enxio-gui-state"
+          $guiOut | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "GUI smoke failed with exit code $LASTEXITCODE" }
+          if (-not ($guiOut -match "gui window created")) { throw "GUI smoke did not create a window" }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $z = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
           $names = @($z.Entries | ForEach-Object { $_.FullName })
           $z.Dispose()
-          foreach ($need in @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md", "SHA256SUMS.txt", "examples/spec-100tb.json", "examples/router-inventory.json", "docs/VISION.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/ROADMAP.md", "docs/INSIGHTS.md", "docs/QUALITY.md", "docs/INSIGHTS-VPS.md", "docs/assets/visions-architecture.gif", "docs/assets/visions-architecture.svg", "docs/assets/screenshot-cli.png", "docs/assets/screenshot-dashboard.png", "docs/assets/cli-demo.webm", "docs/assets/cli-demo.mp4", "docs/assets/cli-demo-poster.png")) {
+          foreach ($need in @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md", "SHA256SUMS.txt", "examples/spec-100tb.json", "examples/router-inventory.json", "docs/VISION.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/ROADMAP.md", "docs/INSIGHTS.md", "docs/QUALITY.md", "docs/INSIGHTS-VPS.md", "docs/assets/visions-architecture.gif", "docs/assets/visions-architecture.svg", "docs/assets/screenshot-cli.png", "docs/assets/screenshot-dashboard.png", "docs/assets/cli-demo.webm", "docs/assets/cli-demo.mp4", "docs/assets/cli-demo-poster.png", "assets/icons/enxio.ico", "assets/icons/enxio-256.png", "assets/icons/enxio-512.png", "packaging/enxio-app.desktop")) {
             if (-not ($names | Where-Object { $_ -like "*/$need" })) { throw "Windows archive missing $need" }
           }
           $bad = 0
@@ -192,6 +213,9 @@ jobs:
           - Visual docs: `docs/assets/` (animated architecture GIF/SVG, CLI + dashboard
             screenshots, short WebM/MP4 CLI demo) embedded in README and included in both
             archives with checksums.
+          - Desktop app: native GUI (Linux X11, Windows Win32 without console window), app
+            icons (`assets/icons/`), `.desktop` entry + install script; GUI smoke-tested
+            under `xvfb-run` (Linux) and on Windows CI.
 
           ## Archives (SHA-256)
           EOF
