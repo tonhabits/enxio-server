@@ -3,6 +3,15 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.6.2] - 2027-01-02
+
+### Fixed
+
+- Help view title used an em dash (`ENXIO-SERVER — help & about`) that rendered as a missing
+  glyph box in core X11 fonts (OPE-20). All static GUI strings are now pure ASCII; a unit
+  test asserts the help lines (excluding user paths) are ASCII.
+- Workspace version bumped to 0.6.2.
+
 ## [0.6.1] - 2027-01-01
 
 ### Added

@@ -46,6 +46,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
   reinstall, remove, current, data, launch; user data under `~/.enxio/data/` preserved.
 - [DONE v0.6.1] GUI accessibility: dark/light theme, text size small/normal/large, help view
   via `Tab`, persisted prefs, high-contrast light palette.
+- [DONE v0.6.2] GUI text hardening: ASCII-only static strings (OPE-20), help title fix.
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
