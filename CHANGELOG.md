@@ -3,6 +3,31 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.5.1] - 2027-01-01
+
+### Added
+
+- `enxio vm verify [<version>]` (and `enxio-launcher verify`): recomputes SHA-256 of every
+  installed file recorded in `versions.json`; mismatch or missing file fails with exit 1
+  (OPE-18).
+- `enxio vm install` / `vm reinstall` verify a source `SHA256SUMS.txt` when present (every
+  listed entry must exist and match; mismatch/missing rejected before copying).
+- `enxio-launcher launch` verifies the active version's recorded hashes before spawning;
+  tampered installs are refused with a clear error.
+
+### Fixed
+
+- CLI (`enxio`, `enxio-serverd`, `enxio-launcher`) no longer panics with "failed printing to
+  stdout: Broken pipe" when piped into tools like `head` or `grep -q`; all CLI output uses
+  error-tolerant writers (`outln!`/`errln!`).
+
+### Changed
+
+- Tests: tamper detection for installed binaries, bad/missing source checksums, `vm verify`
+  CLI; `scripts/verify.sh` and `scripts/smoke-release.sh` assert tamper refusal and launch
+  refusal.
+- Workspace version bumped to 0.5.1; README and SECURITY updated.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added

@@ -73,6 +73,14 @@ if ENXIO_HOME="$VM_HOME" ./enxio vm remove "$(cat VERSION)" >/dev/null 2>&1; the
   echo "removing the active version must fail" >&2; exit 1
 fi
 ENXIO_HOME="$VM_HOME" ./enxio-launcher launch app --once | grep -q "ENXIO-SERVER"
+ENXIO_HOME="$VM_HOME" ./enxio vm verify | grep -q "VERIFY OK version=$(cat VERSION)"
+echo tampered >> "$VM_HOME/versions/$(cat VERSION)/enxio-app"
+if ENXIO_HOME="$VM_HOME" ./enxio vm verify >/dev/null 2>&1; then
+  echo "tampered binary must fail vm verify" >&2; exit 1
+fi
+if ENXIO_HOME="$VM_HOME" ./enxio-launcher launch app --once >/dev/null 2>&1; then
+  echo "launcher must refuse tampered version" >&2; exit 1
+fi
 echo "version manager smoke ok"
 
 echo "SMOKE RELEASE OK: $ARCHIVE"

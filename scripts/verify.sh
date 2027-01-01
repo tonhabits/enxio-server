@@ -113,6 +113,15 @@ if "$ENXIO" vm remove 0.9.0 --home "$VHOME" >/dev/null 2>&1; then
 fi
 "$ENXIO" vm data --home "$VHOME" | grep -q "files=1"
 ENXIO_HOME="$VHOME" "$LAUNCHER" launch app --once | grep -q "ENXIO-SERVER"
+ENXIO_HOME="$VHOME" "$LAUNCHER" verify | grep -q "VERIFY OK version=0.9.0"
+echo tampered >> "$VHOME/versions/0.9.0/enxio"
+if "$ENXIO" vm verify 0.9.0 --home "$VHOME" >/dev/null 2>&1; then
+  echo "tampered installed binary must fail vm verify" >&2; exit 1
+fi
+if ENXIO_HOME="$VHOME" "$LAUNCHER" launch app --once >/dev/null 2>&1; then
+  echo "launcher must refuse tampered version" >&2; exit 1
+fi
+grep -q '"keep":true' "$VHOME/data/user.json"
 
 echo "== README visual docs =="
 for asset in docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/screenshot-gui.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png; do

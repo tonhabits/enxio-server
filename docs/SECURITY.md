@@ -44,8 +44,10 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
 - `enxio-launcher launch <app|cli|daemon>` spawns the selected binary directly from
   `<home>/versions/<active>/` via `std::process::Command` (no shell, fixed binary names);
   version installation copies files from an operator-supplied directory and records SHA-256
-  hashes in `<home>/versions.json`. User data under `<home>/data/` is never modified by
-  version operations.
+  hashes in `<home>/versions.json`; when the source ships `SHA256SUMS.txt` every entry is
+  verified before copying, `enxio vm verify` recomputes installed hashes, and `launch`
+  refuses to spawn a binary whose hash does not match the recorded value. User data under
+  `<home>/data/` is never modified by version operations.
 
 ## Reporting
 
