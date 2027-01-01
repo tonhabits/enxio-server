@@ -408,6 +408,60 @@ impl Inventory {
     }
 }
 
+/// Deterministic synthetic inventory for large-fleet benchmarks (Q19).
+/// Produces `count` opt-in nodes with `vault:` refs and varied capacity/status.
+pub fn bench_inventory(count: usize) -> Inventory {
+    let os_cycle = ["linux", "windows", "macos"];
+    let mut nodes = Vec::with_capacity(count);
+    for i in 0..count {
+        let iu = i as u64;
+        let capacity = Capacity::new(
+            10 + (iu * 37) % 900,
+            2 + (iu * 7) % 62,
+            (iu * 3) % 48,
+            5 + (iu * 11) % 400,
+        );
+        let status = match i % 5 {
+            0 => "retired",
+            1 | 3 => "active",
+            _ => "idle",
+        };
+        let id = format!("bench-node-{:03}", i);
+        let v = Value::obj(vec![
+            ("id", Value::Str(id.clone())),
+            ("host", Value::Str(format!("{}.bench.example.com", id))),
+            ("port", Value::Int(22)),
+            ("user", Value::Str("ops".to_string())),
+            ("auth_ref", Value::Str(format!("vault:{}", id))),
+            (
+                "consent",
+                Value::obj(vec![
+                    ("opt_in", Value::Bool(true)),
+                    ("basis", Value::Str("explicit-opt-in".to_string())),
+                    ("recorded_at", Value::Str("2027-01-01T00:00:00Z".to_string())),
+                ]),
+            ),
+            (
+                "tags",
+                Value::Arr(vec![
+                    Value::Str("bench".to_string()),
+                    Value::Str("pool-a".to_string()),
+                ]),
+            ),
+            ("capacity", capacity.to_json()),
+            (
+                "os",
+                Value::Str(os_cycle[i % os_cycle.len()].to_string()),
+            ),
+            ("status", Value::Str(status.to_string())),
+        ]);
+        if let Ok(node) = Node::from_json(&v) {
+            nodes.push(node);
+        }
+    }
+    Inventory { nodes }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeHealth {
     pub node_id: String,
@@ -522,6 +576,17 @@ impl RouterOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bench_inventory_is_valid_and_deterministic() {
+        let a = bench_inventory(120);
+        let b = bench_inventory(120);
+        assert_eq!(a.nodes.len(), 120);
+        assert_eq!(a.attestation(), b.attestation());
+        assert!(a.validate().is_empty(), "errors: {:?}", a.validate());
+        assert_eq!(a.connection_plan().len(), 96);
+        assert_eq!(a.health_report().len(), 120);
+    }
     use enxio_core::json::parse;
 
     fn node(id: &str, host: &str, tags: &[&str], status: &str) -> Node {

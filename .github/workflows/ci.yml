@@ -54,6 +54,11 @@ jobs:
         shell: bash
         run: bash scripts/verify.sh
 
+      - name: Large-fleet benchmark (Q19, 120 specs + 120 nodes)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/bench.sh
+
       - name: Build + smoke (Windows)
         if: runner.os == 'Windows'
         shell: bash

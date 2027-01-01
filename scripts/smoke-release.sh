@@ -46,6 +46,10 @@ AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 ./enxio trace export "$AUDIT" --json | grep -q '"valid":true'
 ./enxio trace append "$TMP/smoke.trace" --kind smoke --payload 'release' | grep -q '^seq: 1'
 ./enxio trace verify "$TMP/smoke.trace" | grep -q '^records: 1'
+./enxio bench --count 120 --json > "$TMP/bench.json"
+grep -q '"deterministic":true' "$TMP/bench.json"
+grep -q '"specs":120' "$TMP/bench.json"
+grep -q '"plan_steps":96' "$TMP/bench.json"
 
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0

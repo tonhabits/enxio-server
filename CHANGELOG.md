@@ -3,6 +3,26 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.7.2] - 2027-01-02
+
+### Added
+
+- `enxio bench [--count <n>] [--json]` (Q19): deterministic large-fleet benchmark.
+  Generates `n` (default 120) valid specs via `bench_specs` and `n` opt-in router
+  nodes via `bench_inventory`, validates both, computes the fleet quota and inventory
+  attestation twice, and reports `fleet_hash`, `quota_hash`, `inventory_attestation`,
+  `plan_steps`, `health_nodes`, `deterministic`, `elapsed_ms`. Exit 1 if any generated
+  item is invalid or the two runs disagree.
+- `scripts/bench.sh`: runs the benchmark twice (120 specs + 120 nodes), asserts
+  identical `fleet_hash`/`quota_hash`/`attestation` across runs and `elapsed_ms` under
+  `BENCH_MAX_MS` (default 3000 ms); wired into the Linux CI job.
+- `verify.sh` and `smoke-release.sh` assert `"deterministic":true`, `"specs":120`,
+  `"plan_steps":96` from the release archive.
+
+### Changed
+
+- Workspace version bumped to 0.7.2; QUALITY Q19 DONE.
+
 ## [0.7.1] - 2027-01-02
 
 ### Fixed

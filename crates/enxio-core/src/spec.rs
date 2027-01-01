@@ -612,6 +612,48 @@ pub fn parse_specs(v: &Value) -> Result<Vec<VpsSpec>, String> {
     }
 }
 
+/// Deterministic synthetic fleet for large-fleet benchmarks (Q19).
+/// Produces `count` valid specs (varying capacity, OS profile, ports, labels).
+pub fn bench_specs(count: usize) -> Vec<VpsSpec> {
+    let os_cycle = ["linux", "windows", "macos", "custom:bench-os"];
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let iu = i as u64;
+        let capacity = Capacity::new(
+            500 + (iu * 137) % 900,
+            2 + (iu * 7) % 62,
+            (iu * 3) % 48,
+            5 + (iu * 11) % 400,
+        );
+        let os = OsProfile::from_str(os_cycle[i % os_cycle.len()]).unwrap_or(OsProfile::Linux);
+        let ports = vec![
+            PortSpec {
+                name: "web-ingress".to_string(),
+                mode: "ingress".to_string(),
+                port: 443 + (i % 5) as u16,
+                protocol: "tcp".to_string(),
+            },
+            PortSpec {
+                name: "api-egress".to_string(),
+                mode: "egress".to_string(),
+                port: 8443,
+                protocol: "tcp".to_string(),
+            },
+        ];
+        let mut labels = BTreeMap::new();
+        labels.insert("reality".to_string(), "simulation".to_string());
+        labels.insert("tier".to_string(), format!("t{}", i % 4));
+        out.push(VpsSpec {
+            name: format!("bench-node-{:03}", i),
+            capacity,
+            os,
+            ports,
+            labels,
+        });
+    }
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FleetQuota {
     pub spec_count: usize,
@@ -823,6 +865,23 @@ mod tests {
         assert_eq!(d.changes.len(), 1);
         assert_eq!(d.changes[0].field, "port.web");
         assert_eq!(d.changes[0].after, "removed");
+    }
+
+    #[test]
+    fn bench_specs_are_valid_and_deterministic() {
+        let a = bench_specs(120);
+        let b = bench_specs(120);
+        assert_eq!(a.len(), 120);
+        assert_eq!(a, b);
+        for spec in &a {
+            assert!(spec.validate().is_empty(), "invalid bench spec {}", spec.name);
+        }
+        let qa = fleet_quota(&a);
+        let qb = fleet_quota(&b);
+        assert_eq!(qa.fleet_hash, qb.fleet_hash);
+        assert_eq!(qa.spec_count, 120);
+        assert!(qa.over_target);
+        assert_eq!(qa.quota.disk_gb, TARGET_GB);
     }
 
     #[test]
