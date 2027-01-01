@@ -26,7 +26,12 @@ jobs:
         run: |
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${{ github.ref }}"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            REF="refs/pull/${{ github.event.pull_request.number }}/head"
+          else
+            REF="${{ github.ref }}"
+          fi
+          git fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$REF"
           git checkout --detach FETCH_HEAD
 
       - name: Install Rust toolchain

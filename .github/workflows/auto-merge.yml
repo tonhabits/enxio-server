@@ -12,11 +12,35 @@ jobs:
   auto-merge:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Enable auto-merge
+      - name: Wait for CI checks, then merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          gh pr merge "$PR" --auto --merge --repo "$REPO"
+          for i in $(seq 1 90); do
+            state=$(gh pr view "$PR" --repo "$REPO" --json state --jq .state)
+            if [ "$state" = "MERGED" ] || [ "$state" = "CLOSED" ]; then
+              echo "PR #$PR is $state; nothing to do"
+              exit 0
+            fi
+            rollup=$(gh pr view "$PR" --repo "$REPO" --json statusCheckRollup --jq '[.statusCheckRollup[]? | select((.name // .context) != "auto-merge") | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]')
+            total=$(echo "$rollup" | jq 'length')
+            done_n=$(echo "$rollup" | jq '[.[] | select(.status == "COMPLETED")] | length')
+            failed=$(echo "$rollup" | jq -r '[.[] | select(.status == "COMPLETED" and .conclusion != "SUCCESS" and .conclusion != "SKIPPED" and .conclusion != "NEUTRAL")] | map(.name + ":" + (.conclusion // "none")) | join(",")')
+            if [ -n "$failed" ]; then
+              echo "CI failed for PR #$PR: $failed — not merging"
+              exit 1
+            fi
+            if [ "$total" -ge 1 ] && [ "$done_n" -eq "$total" ]; then
+              echo "All $total checks passed; merging PR #$PR"
+              gh pr merge "$PR" --merge --repo "$REPO"
+              exit 0
+            fi
+            echo "waiting for checks ($done_n/$total completed)"
+            sleep 10
+          done
+          echo "timed out waiting for CI checks; not merging"
+          exit 1
