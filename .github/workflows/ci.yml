@@ -12,13 +12,10 @@ permissions:
 jobs:
   test:
     name: test (${{ matrix.os }})
-    # macOS runs on pushes to main (and manual dispatch) so macOS runner queue/cancel
-    # glitches cannot block pull-request merges; Linux and Windows gate every PR.
-    if: ${{ !(matrix.os == 'macOS' && github.event_name == 'pull_request') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       # This repository uses SHA-256 object format. actions/checkout initializes
@@ -57,16 +54,6 @@ jobs:
         shell: bash
         run: bash scripts/verify.sh
 
-      - name: Build + smoke (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          cargo build --workspace --locked
-          ./target/debug/enxio selfcheck
-          ./target/debug/enxio spec validate examples/spec-100tb.json
-          ./target/debug/enxio router verify examples/router-inventory.json
-          ./target/debug/enxio-app --once | grep -q "Exodus Router"
-
       - name: Build + smoke (Windows)
         if: runner.os == 'Windows'
         shell: bash
@@ -81,3 +68,36 @@ jobs:
           GUI_OUT=$(./target/debug/enxio-app.exe --gui --gui-exit-after-ms 2500 --state-dir "$TEMP/enxio-gui-state")
           echo "$GUI_OUT"
           echo "$GUI_OUT" | grep -q "gui window created"
+
+  # macOS runs on pushes to main (and manual dispatch) so macOS runner queue/cancel
+  # glitches cannot block pull-request merges; Linux and Windows gate every PR.
+  test-macos:
+    name: test (macos-latest)
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout (SHA-256 repository)
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${{ github.ref }}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Tests (all crates)
+        run: cargo test --workspace --locked
+
+      - name: Build + smoke (macOS)
+        shell: bash
+        run: |
+          cargo build --workspace --locked
+          ./target/debug/enxio selfcheck
+          ./target/debug/enxio spec validate examples/spec-100tb.json
+          ./target/debug/enxio router verify examples/router-inventory.json
+          ./target/debug/enxio-app --once | grep -q "Exodus Router"
