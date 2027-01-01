@@ -16,9 +16,10 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.2.0] Spec diff engine: `diff_specs(a, b)` deterministic change list + `diff_hash`;
   CLI `enxio spec diff <from> <to>`.
 - [DONE v0.3.0] Multi-spec fleet manifests (`specs[]`) with aggregate quota accounting and per-dimension caps; CLI `enxio spec quota`.
-- Spec validation rules: port conflicts, OS-specific constraints, label schema.
-- (done: `enxio spec quota` command and tests).
-- Proof trace export/import round-trip in CLI (`enxio trace append/export`).
+- [DONE v0.6.0] Spec validation rules: port endpoint conflicts, slug rules for spec/port/
+  label/OS names, label value rules, at least one capacity dimension > 0.
+- [DONE v0.6.0] `spec show/diff/quota --json` canonical JSON export.
+- [NEXT] Proof trace export/import in CLI (`enxio trace append/export`), `enxio trace --json`.
 
 ## Sprint 2 — Exodus Router core (primary)
 

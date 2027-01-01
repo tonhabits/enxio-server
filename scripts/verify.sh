@@ -50,6 +50,20 @@ grep -q "specs: 2" "$TMP/quota1.txt"
 grep -q "raw: disk=240 GB ram=12 GB vram=0 GB nvme=120 GB" "$TMP/quota1.txt"
 grep -q "over_target: false" "$TMP/quota1.txt"
 "$ENXIO" spec quota examples/spec-100tb.json examples/spec-100tb.json | grep -q "over_target: true"
+"$ENXIO" spec show examples/spec-100tb.json --json > "$TMP/spec-show.json"
+grep -q '"capacity"' "$TMP/spec-show.json"
+"$ENXIO" spec diff examples/spec-100tb.json examples/spec-small.json --json > "$TMP/spec-diff.json"
+grep -q '"diff_hash"' "$TMP/spec-diff.json"
+"$ENXIO" spec quota examples/fleet-specs.json --json > "$TMP/spec-quota.json"
+grep -q '"fleet_hash"' "$TMP/spec-quota.json"
+cat > "$TMP/bad-spec.json" <<'JSON'
+{"name":"bad-spec","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":0},"os":"linux","ports":[{"name":"a","mode":"ingress","port":443,"protocol":"tcp"},{"name":"b","mode":"ingress","port":443,"protocol":"tcp"}],"labels":{"Bad Key":"x"}}
+JSON
+if "$ENXIO" spec validate "$TMP/bad-spec.json" > "$TMP/bad-spec-out.txt" 2>&1; then
+  echo "invalid spec must be rejected" >&2; exit 1
+fi
+grep -q "port conflict" "$TMP/bad-spec-out.txt"
+grep -q "label key" "$TMP/bad-spec-out.txt"
 
 echo "== exodus router =="
 "$ENXIO" router verify examples/router-inventory.json

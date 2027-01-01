@@ -38,9 +38,9 @@ USAGE:
   enxio --version | version
   enxio selfcheck
   enxio spec validate <file>
-  enxio spec show <file>
-  enxio spec diff <from> <to>
-  enxio spec quota <file> [<file> ...]
+  enxio spec show <file> [--json]
+  enxio spec diff <from> <to> [--json]
+  enxio spec quota <file> [<file> ...] [--json]
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
@@ -183,6 +183,7 @@ fn cmd_spec(args: &[String]) -> i32 {
     }
     let sub = args[0].as_str();
     let pos = positionals(&args[1..], &[]);
+    let json_out = args[1..].iter().any(|a| a == "--json");
     if sub == "quota" {
         if pos.is_empty() {
             errln!("error: spec quota requires at least one spec or fleet file");
@@ -217,7 +218,12 @@ fn cmd_spec(args: &[String]) -> i32 {
                 }
             }
         }
-        print!("{}", fleet_quota(&specs).render());
+        let quota = fleet_quota(&specs);
+        if json_out {
+            outln!("{}", json::stringify(&quota.to_json()));
+        } else {
+            print!("{}", quota.render());
+        }
         return 0;
     }
     if sub == "diff" {
@@ -251,7 +257,12 @@ fn cmd_spec(args: &[String]) -> i32 {
             }
             return 1;
         }
-        print!("{}", diff_specs(&a, &b).render());
+        let diff = diff_specs(&a, &b);
+        if json_out {
+            outln!("{}", json::stringify(&diff.to_json()));
+        } else {
+            print!("{}", diff.render());
+        }
         return 0;
     }
     let file = match pos.first() {
@@ -298,7 +309,11 @@ fn cmd_spec(args: &[String]) -> i32 {
                 }
                 return 1;
             }
-            print!("{}", spec.render());
+            if json_out {
+                outln!("{}", json::stringify(&spec.to_json()));
+            } else {
+                print!("{}", spec.render());
+            }
             0
         }
         other => {
@@ -1170,6 +1185,34 @@ mod tests {
         assert_eq!(
             run_cli(&["spec".to_string(), "diff".to_string(), a.to_string()]),
             2
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "diff".to_string(),
+                a.to_string(),
+                b.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "show".to_string(),
+                a.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "quota".to_string(),
+                a.to_string(),
+                "--json".to_string(),
+            ]),
+            0
         );
     }
 

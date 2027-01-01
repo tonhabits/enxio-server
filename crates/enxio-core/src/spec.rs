@@ -110,6 +110,13 @@ pub enum OsProfile {
     Custom(String),
 }
 
+pub fn is_slug(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s.chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' || c == '.')
+}
+
 impl OsProfile {
     pub fn from_str(s: &str) -> Result<Self, String> {
         let lower = s.trim();
@@ -123,6 +130,11 @@ impl OsProfile {
             let name = rest.trim();
             if name.is_empty() {
                 Err("custom OS profile requires a name after 'custom:'".to_string())
+            } else if !is_slug(name) {
+                Err(format!(
+                    "custom OS profile name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                    name
+                ))
             } else {
                 Ok(OsProfile::Custom(name.to_string()))
             }
@@ -197,6 +209,11 @@ impl PortSpec {
         let mut errors = Vec::new();
         if self.name.trim().is_empty() {
             errors.push("port name must not be empty".to_string());
+        } else if !is_slug(&self.name) {
+            errors.push(format!(
+                "port name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                self.name
+            ));
         }
         if self.mode != "ingress" && self.mode != "egress" {
             errors.push(format!(
@@ -286,15 +303,52 @@ impl VpsSpec {
         let mut errors = Vec::new();
         if self.name.trim().is_empty() {
             errors.push("spec name must not be empty".to_string());
+        } else if !is_slug(&self.name) {
+            errors.push(format!(
+                "spec name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                self.name
+            ));
         }
         errors.extend(self.capacity.validate());
-        let mut seen = BTreeMap::new();
+        if self.capacity.disk_gb == 0
+            && self.capacity.ram_gb == 0
+            && self.capacity.vram_gb == 0
+            && self.capacity.nvme_gb == 0
+        {
+            errors.push("spec capacity must set at least one dimension > 0".to_string());
+        }
+        let mut seen: BTreeMap<String, String> = BTreeMap::new();
+        let mut endpoints: BTreeMap<String, String> = BTreeMap::new();
         for p in &self.ports {
             errors.extend(p.validate());
             if let Some(prev) = seen.insert(p.name.clone(), p.mode.clone()) {
                 errors.push(format!(
                     "duplicate port name {:?} ({} vs {})",
                     p.name, prev, p.mode
+                ));
+            }
+            let key = format!("{}/{}/{}", p.mode, p.protocol, p.port);
+            if let Some(prev) = endpoints.insert(key.clone(), p.name.clone()) {
+                errors.push(format!(
+                    "port conflict: {:?} and {:?} both use {}",
+                    prev, p.name, key
+                ));
+            }
+        }
+        for (k, v) in &self.labels {
+            if !is_slug(k) {
+                errors.push(format!(
+                    "label key {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                    k
+                ));
+            }
+            if v.trim().is_empty() {
+                errors.push(format!("label {} must not have an empty value", k));
+            }
+            if v.len() > 128 || v.chars().any(|c| c.is_control()) {
+                errors.push(format!(
+                    "label {} value must be <= 128 chars without control characters",
+                    k
                 ));
             }
         }
@@ -797,6 +851,38 @@ mod tests {
         assert_eq!(over.quota.ram_gb, TARGET_GB);
         assert!(over.over_target);
         assert!(over.render().contains("over_target: true"));
+    }
+
+    #[test]
+    fn validates_port_conflicts_labels_and_names() {
+        let mut s = sample();
+        s.ports.push(PortSpec {
+            name: "web-dup".to_string(),
+            mode: "ingress".to_string(),
+            port: 443,
+            protocol: "tcp".to_string(),
+        });
+        s.labels.insert("Bad Key".to_string(), "x".to_string());
+        s.labels.insert("empty".to_string(), "  ".to_string());
+        let errs = s.validate();
+        assert!(errs.iter().any(|e| e.contains("port conflict")));
+        assert!(errs.iter().any(|e| e.contains("label key")));
+        assert!(errs.iter().any(|e| e.contains("empty value")));
+
+        let mut bad_name = sample();
+        bad_name.name = "Bad Name".to_string();
+        bad_name.ports[0].name = "Web Port".to_string();
+        let errs = bad_name.validate();
+        assert!(errs.iter().any(|e| e.contains("spec name")));
+        assert!(errs.iter().any(|e| e.contains("port name")));
+
+        let mut zero = sample();
+        zero.capacity = Capacity::new(0, 0, 0, 0);
+        assert!(zero
+            .validate()
+            .iter()
+            .any(|e| e.contains("at least one dimension")));
+        assert!(OsProfile::from_str("custom:Bad OS").is_err());
     }
 
     #[test]

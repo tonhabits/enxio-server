@@ -27,7 +27,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q17 | Pesan error menyebut field/konteks + tindakan perbaikan | PARTIAL | Validator menyebut field (`capacity.ram_gb`, `port.web`); tambahkan hint perbaikan & lokasi file/baris di v0.4.x |
 | Q18 | `--help`/usage lengkap untuk semua subcommand | PARTIAL | Root usage lengkap; tambahkan help per subcommand (`enxio spec --help`, dst.) di v0.4.x |
 | Q19 | Kinerja armada besar (100+ spec/node) tetap instan & deterministik | OPEN | Benchmark deterministik di CI (v0.4.x) |
-| Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | OPEN | `enxio trace export` / `spec diff --json` di v0.4.x |
+| Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | PARTIAL | v0.6.0: `spec show/diff/quota --json` (JSON kanonik deterministik); `enxio trace export`/`trace append` berikutnya |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -64,7 +64,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.3.2 | Q15 (riset domain nyata → keputusan) + Q16 partial (`.gitattributes` LF, verifikasi checksum Windows) | `docs/INSIGHTS-VPS.md` bersumber, `.gitattributes`, smoke Windows |
 | v0.4.0 | Q6 + Q8 (desktop GUI native tanpa konsol, ikon aplikasi, `.desktop`), Q9 partial (keyboard + kontras) | smoke GUI `xvfb-run` + Windows CI, ikon di arsip/README |
 | v0.5.0 | Q7 (version manager/launcher + data aman), screenshot GUI nyata di README | tes `enxio vm` + CLI, smoke arsip install via `enxio vm`, `screenshot-gui.png` |
-| v0.6.0 (rencana) | Q9 lanjutan (tema terang/skala font), Q19 benchmark armada besar, Q20 export trace JSON | tes + benchmark + screenshot |
+| v0.6.0 | Validasi spec lanjutan (konflik port, slug label/nama/OS, kapasitas nol), Q20 partial (`spec --json`) | tes + verify.sh (spec invalid ditolak dengan pesan jelas) |
+| v0.6.x (rencana) | Q9 lanjutan (tema terang/skala font/navigasi Tab), Q19 benchmark armada besar, `trace export/append` | tes + benchmark + screenshot |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
 
