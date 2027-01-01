@@ -68,9 +68,109 @@ vault: references only. Specs are SIMULATION virtual quotas unless a physical
 connector reports measured capacity.
 ";
 
+pub const SPEC_HELP: &str = "\
+usage: enxio spec <subcommand> [args]
+
+  validate <file>              validate a spec or fleet manifest (prints errors + hints)
+  show <file> [--json]         render one spec (human or canonical JSON)
+  diff <from> <to> [--json]    deterministic diff between two specs
+  quota <file>... [--json]     aggregate fleet quota, capped at 100 TB (100000 GB)
+
+Examples:
+  enxio spec validate examples/spec-100tb.json
+  enxio spec diff examples/spec-100tb.json examples/spec-small.json --json
+  enxio spec quota examples/fleet-specs.json
+";
+
+pub const CAPSULE_HELP: &str = "\
+usage: enxio capsule <subcommand> [args]
+
+  plan <file> [--check <host>] [--check-port <port>]
+                               default-deny allowlist policy check (descriptive)
+  materialize <file> --root <dir>
+                               write the capsule directory + audit trace (directory+policy isolation)
+
+Example:
+  enxio capsule plan examples/capsule.json --check api.example.com
+";
+
+pub const ROUTER_HELP: &str = "\
+usage: enxio router <subcommand> [args]
+
+  verify <manifest>            validate an opt-in inventory (consent, vault: refs, no secrets)
+  plan <manifest>              descriptive connection plan (executed=false, nothing runs)
+  merge <a> <b> --out <file>   merge two inventories (duplicate ids must agree)
+  split <manifest> --tag <tag> --out-dir <dir>
+                               split nodes by tag into in/out inventories
+  reconfigure <manifest> <ops.json> --out <file>
+                               apply add/remove/retag operations deterministically
+
+Example:
+  enxio router verify examples/router-inventory.json
+";
+
+pub const TRACE_HELP: &str = "\
+usage: enxio trace <subcommand> <file> [args]
+
+  verify <file>                verify the SHA-256 hash chain
+  export <file> [--json]       export canonical JSON (export_hash, head, records, valid)
+  append <file> --kind <kind> --payload <payload>
+                               append a record (refuses tampered chains, atomic write)
+
+Example:
+  enxio trace append /tmp/review.trace --kind review --payload 'pr=1'
+";
+
+pub const DAEMON_HELP: &str = "\
+usage: enxio daemon status --state-dir <dir>
+
+Prints the daemon heartbeat and audit trace status for a state directory.
+";
+
+pub const VM_HELP: &str = "\
+usage: enxio vm <subcommand> [args] [--home <dir>]
+
+  list                         installed versions, active marker, data dir
+  install <dir> [--as <version>] [--force]
+                               install binaries + VERSION from an extracted release
+  use <version>                switch the active version (user data untouched)
+  reinstall <version> --from <dir>
+                               replace binaries of an installed version
+  remove <version>             remove a non-active version
+  current                      print the active version
+  data                         show the user data dir + file count/size
+  verify [<version>]           recompute SHA-256 of installed files
+
+Example:
+  enxio vm install ./enxio-v0.7.3-linux-x86_64
+";
+
+pub const BENCH_HELP: &str = "\
+usage: enxio bench [--count <n>] [--json]
+
+Deterministic large-fleet benchmark: generates n specs and n opt-in router nodes
+(default 120), validates both, computes quota + attestation twice and reports
+fleet_hash, quota_hash, inventory_attestation, plan_steps, deterministic, elapsed_ms.
+";
+
+fn subcommand_help(name: &str) -> Option<&'static str> {
+    match name {
+        "spec" => Some(SPEC_HELP),
+        "capsule" => Some(CAPSULE_HELP),
+        "router" => Some(ROUTER_HELP),
+        "trace" => Some(TRACE_HELP),
+        "daemon" => Some(DAEMON_HELP),
+        "vm" => Some(VM_HELP),
+        "bench" => Some(BENCH_HELP),
+        _ => None,
+    }
+}
+
 fn read_json(path: &str) -> Result<Value, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("read {}: {}", path, e))?;
-    json::parse(&text).map_err(|e| format!("parse {}: {}", path, e))
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("read {}: {} (hint: check the path and that the file exists)", path, e))?;
+    json::parse(&text)
+        .map_err(|e| format!("parse {}: {} (hint: JSON must be valid and integer-only)", path, e))
 }
 
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
@@ -115,6 +215,17 @@ pub fn run_cli(args: &[String]) -> i32 {
             0
         }
         "--help" | "-h" | "help" => {
+            if argv.len() > 1 {
+                if let Some(text) = subcommand_help(&argv[1]) {
+                    print!("{}", text);
+                    return 0;
+                }
+                errln!(
+                    "error: unknown help topic {:?} (try: spec, capsule, router, trace, daemon, vm, bench)",
+                    argv[1]
+                );
+                return 2;
+            }
             print!("{}", USAGE);
             0
         }
@@ -182,6 +293,10 @@ fn cmd_selfcheck() -> i32 {
 }
 
 fn cmd_spec(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", SPEC_HELP);
+        return 0;
+    }
     if args.is_empty() {
         errln!("usage: enxio spec <validate|show|diff|quota> <file>");
         return 2;
@@ -329,6 +444,10 @@ fn cmd_spec(args: &[String]) -> i32 {
 }
 
 fn cmd_capsule(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", CAPSULE_HELP);
+        return 0;
+    }
     if args.is_empty() {
         errln!("usage: enxio capsule <plan|materialize> <file> [--check host] [--root dir]");
         return 2;
@@ -426,6 +545,10 @@ fn load_inventory(file: &str) -> Result<Inventory, String> {
 }
 
 fn cmd_router(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", ROUTER_HELP);
+        return 0;
+    }
     if args.is_empty() {
         errln!("usage: enxio router <verify|plan|merge|split|reconfigure> ...");
         return 2;
@@ -668,6 +791,10 @@ fn load_trace(file: &str) -> Result<ProofTrace, i32> {
 }
 
 fn cmd_trace(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", TRACE_HELP);
+        return 0;
+    }
     if args.is_empty() {
         errln!("usage: enxio trace <verify|export|append> <file> ...");
         return 2;
@@ -792,6 +919,10 @@ fn cmd_trace(args: &[String]) -> i32 {
 }
 
 fn cmd_bench(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", BENCH_HELP);
+        return 0;
+    }
     let count: usize = match flag_value(args, "--count") {
         Some(raw) => match raw.parse::<usize>() {
             Ok(n) if (1..=10_000).contains(&n) => n,
@@ -864,6 +995,10 @@ fn cmd_bench(args: &[String]) -> i32 {
 }
 
 fn cmd_daemon(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", DAEMON_HELP);
+        return 0;
+    }
     if args.is_empty() || args[0] != "status" {
         errln!("usage: enxio daemon status --state-dir <dir>");
         return 2;
@@ -1006,6 +1141,10 @@ fn vm_home(args: &[String]) -> PathBuf {
 }
 
 fn cmd_vm(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", VM_HELP);
+        return 0;
+    }
     if args.is_empty() {
         errln!("usage: enxio vm <list|install|use|reinstall|remove|current|data> ...");
         return 2;
@@ -1447,6 +1586,25 @@ mod tests {
             run_cli(&["bench".to_string(), "--count".to_string(), "abc".to_string()]),
             2
         );
+    }
+
+    #[test]
+    fn subcommand_help_cli() {
+        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench"] {
+            assert_eq!(
+                run_cli(&[cmd.to_string(), "--help".to_string()]),
+                0,
+                "{} --help",
+                cmd
+            );
+            assert_eq!(
+                run_cli(&["help".to_string(), cmd.to_string()]),
+                0,
+                "help {}",
+                cmd
+            );
+        }
+        assert_eq!(run_cli(&["help".to_string(), "bogus".to_string()]), 2);
     }
 
     #[test]

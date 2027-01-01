@@ -53,13 +53,13 @@ impl Consent {
         let mut errors = Vec::new();
         if !self.opt_in {
             errors.push(format!(
-                "node {} is not opt-in: refusing to include an unauthorized host",
+                "node {} is not opt-in: refusing to include an unauthorized host (hint: only include hosts you own or have explicit opt-in consent for)",
                 node_id
             ));
         }
         if !CONSENT_BASES.contains(&self.basis.as_str()) {
             errors.push(format!(
-                "node {} has invalid consent basis {:?} (expected owner or explicit-opt-in)",
+                "node {} has invalid consent basis {:?} (expected owner or explicit-opt-in) (hint: use owner or explicit-opt-in)",
                 node_id, self.basis
             ));
         }
@@ -183,16 +183,16 @@ impl Node {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
         {
             errors.push(format!(
-                "node id {:?} must be lowercase ascii, digits, '-' or '_'",
+                "node id {:?} must be lowercase ascii, digits, '-' or '_' (hint: try \"sg-1\")",
                 self.id
             ));
         }
         if self.host.trim().is_empty() || self.host.contains(char::is_whitespace) {
-            errors.push(format!("node {} has invalid host {:?}", self.id, self.host));
+            errors.push(format!("node {} has invalid host {:?} (hint: use a bare hostname or IP without spaces)", self.id, self.host));
         }
         if self.host.contains("://") {
             errors.push(format!(
-                "node {} host must be a bare hostname or IP, not a URL",
+                "node {} host must be a bare hostname or IP, not a URL (hint: drop the scheme, e.g. sg1.example.com)",
                 self.id
             ));
         }
@@ -204,16 +204,16 @@ impl Node {
         }
         if !self.auth_ref.starts_with("vault:") || self.auth_ref.len() <= "vault:".len() {
             errors.push(format!(
-                "node {} auth_ref must be a 'vault:<name>' reference, never a secret",
+                "node {} auth_ref must be a 'vault:<name>' reference, never a secret (hint: store credentials in your vault, e.g. vault:sg-1)",
                 self.id
             ));
         } else if self.auth_ref.contains(char::is_whitespace) {
-            errors.push(format!("node {} auth_ref must not contain whitespace", self.id));
+            errors.push(format!("node {} auth_ref must not contain whitespace (hint: use vault:<name> without spaces)", self.id));
         }
         errors.extend(self.consent.validate(&self.id));
         if !STATUSES.contains(&self.status.as_str()) {
             errors.push(format!(
-                "node {} has invalid status {:?} (expected active, idle, retired)",
+                "node {} has invalid status {:?} (expected active, idle, retired) (hint: use active, idle, or retired)",
                 self.id, self.status
             ));
         }
@@ -259,7 +259,7 @@ impl Inventory {
         let mut seen = std::collections::BTreeSet::new();
         for node in &self.nodes {
             if !seen.insert(node.id.clone()) {
-                errors.push(format!("duplicate node id {:?}", node.id));
+                errors.push(format!("duplicate node id {:?} (hint: give each node a unique id)", node.id));
             }
             errors.extend(node.validate());
         }

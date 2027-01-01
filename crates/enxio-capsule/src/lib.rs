@@ -107,7 +107,7 @@ impl CapsuleSpec {
     pub fn validate(&self) -> Vec<String> {
         let mut errors = Vec::new();
         if self.id.trim().is_empty() {
-            errors.push("capsule id must not be empty".to_string());
+            errors.push("capsule id must not be empty (hint: use a slug like \"web-api\")".to_string());
         }
         if !self
             .id
@@ -115,7 +115,7 @@ impl CapsuleSpec {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
         {
             errors.push(format!(
-                "capsule id {:?} must be lowercase ascii, digits, '-' or '_'",
+                "capsule id {:?} must be lowercase ascii, digits, '-' or '_' (hint: try \"web-api\")",
                 self.id
             ));
         }
@@ -126,32 +126,32 @@ impl CapsuleSpec {
                 continue;
             }
             if trimmed == "*" || trimmed == "*.*" {
-                errors.push("capsule allowlist must not contain wildcard '*'".to_string());
+                errors.push("capsule allowlist must not contain wildcard '*' (hint: list explicit hosts or use a '*.example.com' suffix)".to_string());
                 continue;
             }
             if trimmed.contains(char::is_whitespace) {
-                errors.push(format!("capsule allowlist entry {:?} contains whitespace", entry));
+                errors.push(format!("capsule allowlist entry {:?} contains whitespace (hint: one host per entry)", entry));
                 continue;
             }
             if let Some(rest) = trimmed.strip_prefix("*.") {
                 if rest.is_empty() || rest.starts_with('.') || rest.contains('*') {
-                    errors.push(format!("invalid wildcard allowlist entry {:?}", entry));
+                    errors.push(format!("invalid wildcard allowlist entry {:?} (hint: use '*.example.com' with no other wildcard)", entry));
                 }
             } else if trimmed.contains('*') {
                 errors.push(format!(
-                    "allowlist entry {:?} may only use a leading '*.' wildcard",
+                    "allowlist entry {:?} may only use a leading '*.' wildcard (hint: e.g. '*.example.com')",
                     entry
                 ));
             }
         }
         if self.max_memory_mb == 0 {
-            errors.push("max_memory_mb must be > 0".to_string());
+            errors.push("max_memory_mb must be > 0 (hint: set a positive integer in MB, e.g. 512)".to_string());
         }
         if self.max_disk_mb == 0 {
-            errors.push("max_disk_mb must be > 0".to_string());
+            errors.push("max_disk_mb must be > 0 (hint: set a positive integer in MB, e.g. 1024)".to_string());
         }
         if self.cpu_quota_permille == 0 || self.cpu_quota_permille > 1000 {
-            errors.push("cpu_quota_permille must be in 1..=1000".to_string());
+            errors.push("cpu_quota_permille must be in 1..=1000 (hint: 1000 = one full CPU)".to_string());
         }
         errors
     }
