@@ -43,6 +43,9 @@ echo "== spec / router / capsule =="
 ./enxio capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 ./enxio trace verify "$AUDIT"
+./enxio trace export "$AUDIT" --json | grep -q '"valid":true'
+./enxio trace append "$TMP/smoke.trace" --kind smoke --payload 'release' | grep -q '^seq: 1'
+./enxio trace verify "$TMP/smoke.trace" | grep -q '^records: 1'
 
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0

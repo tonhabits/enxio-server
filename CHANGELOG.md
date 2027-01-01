@@ -3,6 +3,25 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.7.0] - 2027-01-02
+
+### Added
+
+- `enxio trace export <file> [--json]` (Q20): canonical deterministic JSON export of a
+  proof trace (`export_hash`, `head`, `records`, `records_count`, `valid`) for pasting
+  into PR reviews; human summary otherwise. Exits 1 when the chain is invalid.
+- `enxio trace append <file> --kind <kind> --payload <payload>`: appends a record to a
+  trace file (creates it if absent), refuses to append to a tampered/invalid chain,
+  writes atomically (tmp + rename), prints seq/kind/head.
+- `ProofTrace::to_json()` in `enxio-core` with deterministic `export_hash` (SHA-256 of the
+  canonical body) and `valid` flag; unit test for export determinism and tamper detection.
+- CLI tests for trace append/export/verify, missing flags, tampered chain refusal,
+  unknown subcommand; `verify.sh` and `smoke-release.sh` cover export + append.
+
+### Changed
+
+- Workspace version bumped to 0.7.0; QUALITY Q20 DONE.
+
 ## [0.6.3] - 2027-01-02
 
 ### Added

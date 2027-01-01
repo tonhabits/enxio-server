@@ -49,6 +49,8 @@ USAGE:
   enxio router split <manifest> --tag <tag> --out-dir <dir>
   enxio router reconfigure <manifest> <ops.json> --out <file>
   enxio trace verify <file>
+  enxio trace export <file> [--json]
+  enxio trace append <file> --kind <kind> --payload <payload>
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -648,43 +650,140 @@ fn cmd_router(args: &[String]) -> i32 {
     }
 }
 
-fn cmd_trace(args: &[String]) -> i32 {
-    if args.is_empty() || args[0] != "verify" {
-        errln!("usage: enxio trace verify <file>");
-        return 2;
-    }
-    let pos = positionals(&args[1..], &[]);
-    let file = match pos.first() {
-        Some(f) => f.clone(),
-        None => {
-            errln!("error: missing trace file");
-            return 2;
-        }
-    };
-    let text = match fs::read_to_string(&file) {
+fn load_trace(file: &str) -> Result<ProofTrace, i32> {
+    let text = match fs::read_to_string(file) {
         Ok(t) => t,
         Err(e) => {
             errln!("error: read {}: {}", file, e);
-            return 1;
+            return Err(1);
         }
     };
-    let trace = match ProofTrace::from_text(&text) {
-        Ok(t) => t,
-        Err(e) => {
-            errln!("error: {}", e);
-            return 1;
+    ProofTrace::from_text(&text).map_err(|e| {
+        errln!("error: {}", e);
+        1
+    })
+}
+
+fn cmd_trace(args: &[String]) -> i32 {
+    if args.is_empty() {
+        errln!("usage: enxio trace <verify|export|append> <file> ...");
+        return 2;
+    }
+    match args[0].as_str() {
+        "verify" => {
+            let pos = positionals(&args[1..], &[]);
+            let file = match pos.first() {
+                Some(f) => f.clone(),
+                None => {
+                    errln!("error: missing trace file");
+                    return 2;
+                }
+            };
+            let trace = match load_trace(&file) {
+                Ok(t) => t,
+                Err(code) => return code,
+            };
+            match trace.verify() {
+                Ok(_) => {
+                    outln!("TRACE OK");
+                    outln!("records: {}", trace.records.len());
+                    outln!("head: {}", trace.head());
+                    0
+                }
+                Err(e) => {
+                    errln!("TRACE INVALID: {}", e);
+                    1
+                }
+            }
         }
-    };
-    match trace.verify() {
-        Ok(_) => {
-            outln!("TRACE OK");
+        "export" => {
+            let pos = positionals(&args[1..], &["--json"]);
+            let file = match pos.first() {
+                Some(f) => f.clone(),
+                None => {
+                    errln!("error: missing trace file");
+                    return 2;
+                }
+            };
+            let trace = match load_trace(&file) {
+                Ok(t) => t,
+                Err(code) => return code,
+            };
+            let doc = trace.to_json();
+            if args.iter().any(|a| a == "--json") {
+                outln!("{}", json::stringify(&doc));
+                return 0;
+            }
+            let valid = matches!(doc.get("valid"), Some(json::Value::Bool(true)));
+            outln!("TRACE EXPORT");
             outln!("records: {}", trace.records.len());
             outln!("head: {}", trace.head());
+            outln!("valid: {}", valid);
+            outln!(
+                "export_hash: {}",
+                doc.get("export_hash")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+            );
+            if valid {
+                0
+            } else {
+                1
+            }
+        }
+        "append" => {
+            let pos = positionals(&args[1..], &["--kind", "--payload"]);
+            let file = match pos.first() {
+                Some(f) => f.clone(),
+                None => {
+                    errln!("error: missing trace file");
+                    return 2;
+                }
+            };
+            let kind = match flag_value(&args[1..], "--kind") {
+                Some(k) => k,
+                None => {
+                    errln!("error: missing --kind <kind>");
+                    return 2;
+                }
+            };
+            let payload = match flag_value(&args[1..], "--payload") {
+                Some(p) => p,
+                None => {
+                    errln!("error: missing --payload <payload>");
+                    return 2;
+                }
+            };
+            let mut trace = if Path::new(&file).exists() {
+                match load_trace(&file) {
+                    Ok(t) => t,
+                    Err(code) => return code,
+                }
+            } else {
+                ProofTrace::new()
+            };
+            if let Err(e) = trace.verify() {
+                errln!("TRACE INVALID: {} (append refused)", e);
+                return 1;
+            }
+            let hash = trace.append(&kind, &payload);
+            let tmp = format!("{}.tmp", file);
+            if let Err(e) = fs::write(&tmp, trace.to_text()).and_then(|_| fs::rename(&tmp, &file)) {
+                errln!("error: write {}: {}", file, e);
+                return 1;
+            }
+            outln!("APPENDED");
+            outln!("seq: {}", trace.records.len());
+            outln!("kind: {}", kind);
+            outln!("head: {}", hash);
             0
         }
-        Err(e) => {
-            errln!("TRACE INVALID: {}", e);
-            1
+        other => {
+            errln!(
+                "error: unknown trace subcommand {:?} (expected verify|export|append)",
+                other
+            );
+            2
         }
     }
 }
@@ -1153,6 +1252,88 @@ mod tests {
     fn version_command() {
         assert_eq!(run_cli(&["--version".to_string()]), 0);
         assert_eq!(run_cli(&["version".to_string()]), 0);
+    }
+
+    #[test]
+    fn trace_export_and_append_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-trace-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("manual.trace");
+        let f = file.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                f.clone(),
+                "--kind".to_string(),
+                "review".to_string(),
+                "--payload".to_string(),
+                "pr=1".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                f.clone(),
+                "--kind".to_string(),
+                "tick".to_string(),
+                "--payload".to_string(),
+                r#"{"n":2}"#.to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["trace".to_string(), "verify".to_string(), f.clone()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "export".to_string(),
+                f.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        let text = fs::read_to_string(&file).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                f.clone(),
+                "--kind".to_string(),
+                "x".to_string(),
+            ]),
+            2
+        );
+        let tampered = dir.join("bad.trace");
+        fs::write(&tampered, text.replacen("pr=1", "pr=9", 1)).unwrap();
+        let tf = tampered.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                tf.clone(),
+                "--kind".to_string(),
+                "x".to_string(),
+                "--payload".to_string(),
+                "y".to_string(),
+            ]),
+            1
+        );
+        assert_eq!(
+            run_cli(&["trace".to_string(), "export".to_string(), tf]),
+            1
+        );
+        assert_eq!(
+            run_cli(&["trace".to_string(), "bogus".to_string(), f]),
+            2
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -98,6 +98,25 @@ echo "== daemon + app =="
 "$ENXIO" daemon status --state-dir "$TMP/state" | tee "$TMP/daemon-status.txt"
 grep -q "trace: OK records=3" "$TMP/daemon-status.txt"
 "$ENXIO" trace verify "$TMP/state/daemon.trace"
+"$ENXIO" trace export "$TMP/state/daemon.trace" --json > "$TMP/trace-export.json"
+grep -q '"records_count":3' "$TMP/trace-export.json"
+grep -q '"valid":true' "$TMP/trace-export.json"
+"$ENXIO" trace export "$TMP/state/daemon.trace" | tee "$TMP/trace-export.txt"
+grep -q '^TRACE EXPORT' "$TMP/trace-export.txt"
+grep -q '^valid: true' "$TMP/trace-export.txt"
+"$ENXIO" trace append "$TMP/manual.trace" --kind review --payload 'pr=1' | tee "$TMP/trace-append.txt"
+grep -q '^seq: 1' "$TMP/trace-append.txt"
+"$ENXIO" trace append "$TMP/manual.trace" --kind tick --payload '{"n":2}' >/dev/null
+"$ENXIO" trace verify "$TMP/manual.trace" | tee "$TMP/manual-verify.txt"
+grep -q '^records: 2' "$TMP/manual-verify.txt"
+cp "$TMP/manual.trace" "$TMP/tampered.trace"
+sed -i 's/pr=1/pr=9/' "$TMP/tampered.trace"
+if "$ENXIO" trace append "$TMP/tampered.trace" --kind x --payload y >/dev/null 2>&1; then
+  echo "expected tampered trace append to fail"; exit 1
+fi
+if "$ENXIO" trace export "$TMP/tampered.trace" >/dev/null 2>&1; then
+  echo "expected tampered trace export to report invalid"; exit 1
+fi
 "$APP" --once --state-dir "$TMP/state" > "$TMP/app1.txt"
 "$APP" --once --state-dir "$TMP/state" > "$TMP/app2.txt"
 diff -u "$TMP/app1.txt" "$TMP/app2.txt"

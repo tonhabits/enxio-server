@@ -48,6 +48,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
   via `Tab`, persisted prefs, high-contrast light palette.
 - [DONE v0.6.2] GUI text hardening: ASCII-only static strings (OPE-20), help title fix.
 - [DONE v0.6.3] README light-theme/help screenshot (`docs/assets/screenshot-gui-light.png`).
+- [DONE v0.7.0] Q20: `enxio trace export [--json]` (canonical JSON + export_hash) and `enxio trace append` (tamper-refusing, atomic).
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.

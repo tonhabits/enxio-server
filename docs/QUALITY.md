@@ -27,7 +27,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q17 | Pesan error menyebut field/konteks + tindakan perbaikan | PARTIAL | Validator menyebut field (`capacity.ram_gb`, `port.web`); tambahkan hint perbaikan & lokasi file/baris di v0.4.x |
 | Q18 | `--help`/usage lengkap untuk semua subcommand | PARTIAL | Root usage lengkap; tambahkan help per subcommand (`enxio spec --help`, dst.) di v0.4.x |
 | Q19 | Kinerja armada besar (100+ spec/node) tetap instan & deterministik | OPEN | Benchmark deterministik di CI (v0.4.x) |
-| Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | PARTIAL | v0.6.0: `spec show/diff/quota --json` (JSON kanonik deterministik); `enxio trace export`/`trace append` berikutnya |
+| Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | DONE | v0.6.0: `spec show/diff/quota --json`; v0.7.0: `enxio trace export [--json]` (JSON kanonik + `export_hash` + `valid`) dan `enxio trace append --kind --payload` (tolak chain tamper, tulis atomik) |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -68,6 +68,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.6.1 | Q9 (tema terang/gelap, skala font, view help via Tab, prefs), OPE-19 pesan slug 64 char | unit test + smoke Xvfb light/large/help |
 | v0.6.2 | OPE-20 (judul help em-dash → ASCII, guard test string GUI ASCII) | unit test + smoke Xvfb |
 | v0.6.3 | Screenshot tema terang/view help di README (bukti Q9 dari arsip v0.6.2) | capture X11 nyata + smoke arsip |
+| v0.7.0 | Q20 DONE (`trace export --json`, `trace append`), export_hash deterministik | unit test core + CLI + verify.sh + smoke arsip |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
