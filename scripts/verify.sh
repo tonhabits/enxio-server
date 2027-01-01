@@ -34,6 +34,13 @@ echo "== engineered vps spec =="
 diff -u "$TMP/spec1.txt" "$TMP/spec2.txt"
 grep -q "SIMULATION" "$TMP/spec1.txt"
 "$ENXIO" spec validate examples/spec-small.json
+"$ENXIO" spec diff examples/spec-100tb.json examples/spec-100tb.json > "$TMP/spec-diff-same.txt"
+grep -q "changes: 0" "$TMP/spec-diff-same.txt"
+"$ENXIO" spec diff examples/spec-100tb.json examples/spec-small.json > "$TMP/spec-diff-1.txt"
+"$ENXIO" spec diff examples/spec-100tb.json examples/spec-small.json > "$TMP/spec-diff-2.txt"
+diff -u "$TMP/spec-diff-1.txt" "$TMP/spec-diff-2.txt"
+grep -qE "changes: [1-9]" "$TMP/spec-diff-1.txt"
+grep -q "diff_hash: " "$TMP/spec-diff-1.txt"
 
 echo "== exodus router =="
 "$ENXIO" router verify examples/router-inventory.json

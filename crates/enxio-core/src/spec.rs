@@ -354,6 +354,192 @@ impl VpsSpec {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecChange {
+    pub field: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecDiff {
+    pub from_hash: String,
+    pub to_hash: String,
+    pub changes: Vec<SpecChange>,
+    pub diff_hash: String,
+}
+
+impl SpecDiff {
+    pub fn is_empty(&self) -> bool {
+        self.changes.is_empty()
+    }
+
+    pub fn to_json(&self) -> Value {
+        let changes: Vec<Value> = self
+            .changes
+            .iter()
+            .map(|c| {
+                Value::obj(vec![
+                    ("field", Value::Str(c.field.clone())),
+                    ("before", Value::Str(c.before.clone())),
+                    ("after", Value::Str(c.after.clone())),
+                ])
+            })
+            .collect();
+        Value::obj(vec![
+            ("from_hash", Value::Str(self.from_hash.clone())),
+            ("to_hash", Value::Str(self.to_hash.clone())),
+            ("changes", Value::Arr(changes)),
+            ("diff_hash", Value::Str(self.diff_hash.clone())),
+        ])
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        out.push_str("SPEC DIFF\n");
+        out.push_str(&format!("from_hash: {}\n", self.from_hash));
+        out.push_str(&format!("to_hash: {}\n", self.to_hash));
+        out.push_str(&format!("changes: {}\n", self.changes.len()));
+        for c in &self.changes {
+            out.push_str(&format!("- {}: {} -> {}\n", c.field, c.before, c.after));
+        }
+        out.push_str(&format!("diff_hash: {}\n", self.diff_hash));
+        out
+    }
+}
+
+fn push_change(changes: &mut Vec<SpecChange>, field: &str, before: String, after: String) {
+    if before != after {
+        changes.push(SpecChange {
+            field: field.to_string(),
+            before,
+            after,
+        });
+    }
+}
+
+fn port_repr(p: &PortSpec) -> String {
+    format!("{}:{}/{}", p.mode, p.port, p.protocol)
+}
+
+/// Deterministic spec diff: fields in fixed order, ports and labels sorted by name.
+pub fn diff_specs(a: &VpsSpec, b: &VpsSpec) -> SpecDiff {
+    let mut changes: Vec<SpecChange> = Vec::new();
+    push_change(&mut changes, "name", a.name.clone(), b.name.clone());
+    push_change(&mut changes, "os", a.os.as_string(), b.os.as_string());
+    push_change(
+        &mut changes,
+        "capacity.disk_gb",
+        a.capacity.disk_gb.to_string(),
+        b.capacity.disk_gb.to_string(),
+    );
+    push_change(
+        &mut changes,
+        "capacity.ram_gb",
+        a.capacity.ram_gb.to_string(),
+        b.capacity.ram_gb.to_string(),
+    );
+    push_change(
+        &mut changes,
+        "capacity.vram_gb",
+        a.capacity.vram_gb.to_string(),
+        b.capacity.vram_gb.to_string(),
+    );
+    push_change(
+        &mut changes,
+        "capacity.nvme_gb",
+        a.capacity.nvme_gb.to_string(),
+        b.capacity.nvme_gb.to_string(),
+    );
+
+    let mut port_names: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for p in &a.ports {
+        port_names.insert(p.name.clone());
+    }
+    for p in &b.ports {
+        port_names.insert(p.name.clone());
+    }
+    for name in port_names {
+        let pa = a.ports.iter().find(|p| p.name == name);
+        let pb = b.ports.iter().find(|p| p.name == name);
+        match (pa, pb) {
+            (Some(x), Some(y)) => push_change(
+                &mut changes,
+                &format!("port.{}", name),
+                port_repr(x),
+                port_repr(y),
+            ),
+            (Some(x), None) => changes.push(SpecChange {
+                field: format!("port.{}", name),
+                before: port_repr(x),
+                after: "removed".to_string(),
+            }),
+            (None, Some(y)) => changes.push(SpecChange {
+                field: format!("port.{}", name),
+                before: "added".to_string(),
+                after: port_repr(y),
+            }),
+            (None, None) => {}
+        }
+    }
+
+    let mut label_keys: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for k in a.labels.keys() {
+        label_keys.insert(k.clone());
+    }
+    for k in b.labels.keys() {
+        label_keys.insert(k.clone());
+    }
+    for k in label_keys {
+        let va = a.labels.get(&k);
+        let vb = b.labels.get(&k);
+        match (va, vb) {
+            (Some(x), Some(y)) => push_change(
+                &mut changes,
+                &format!("label.{}", k),
+                x.clone(),
+                y.clone(),
+            ),
+            (Some(x), None) => changes.push(SpecChange {
+                field: format!("label.{}", k),
+                before: x.clone(),
+                after: "removed".to_string(),
+            }),
+            (None, Some(y)) => changes.push(SpecChange {
+                field: format!("label.{}", k),
+                before: "added".to_string(),
+                after: y.clone(),
+            }),
+            (None, None) => {}
+        }
+    }
+
+    let from_hash = a.spec_hash();
+    let to_hash = b.spec_hash();
+    let changes_json: Vec<Value> = changes
+        .iter()
+        .map(|c| {
+            Value::obj(vec![
+                ("field", Value::Str(c.field.clone())),
+                ("before", Value::Str(c.before.clone())),
+                ("after", Value::Str(c.after.clone())),
+            ])
+        })
+        .collect();
+    let canonical = json::stringify(&Value::obj(vec![
+        ("from_hash", Value::Str(from_hash.clone())),
+        ("to_hash", Value::Str(to_hash.clone())),
+        ("changes", Value::Arr(changes_json)),
+    ]));
+    let diff_hash = sha256_hex(canonical.as_bytes());
+    SpecDiff {
+        from_hash,
+        to_hash,
+        changes,
+        diff_hash,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -429,5 +615,59 @@ mod tests {
         assert_eq!(parsed, s);
         assert_eq!(parsed.spec_hash(), s.spec_hash());
         assert_eq!(s.spec_hash().len(), 64);
+    }
+
+    #[test]
+    fn diff_identical_is_empty_and_stable() {
+        let s = sample();
+        let d1 = diff_specs(&s, &s);
+        let d2 = diff_specs(&s, &s);
+        assert!(d1.is_empty());
+        assert_eq!(d1.diff_hash, d2.diff_hash);
+        assert_eq!(d1.from_hash, s.spec_hash());
+        assert_eq!(d1.to_hash, s.spec_hash());
+    }
+
+    #[test]
+    fn diff_reports_changes_in_deterministic_order() {
+        let a = sample();
+        let mut b = sample();
+        b.capacity.ram_gb = 4;
+        b.os = OsProfile::Windows;
+        b.ports.push(PortSpec {
+            name: "rdp".to_string(),
+            mode: "ingress".to_string(),
+            port: 3389,
+            protocol: "tcp".to_string(),
+        });
+        b.labels.insert("tier".to_string(), "edge".to_string());
+        let d = diff_specs(&a, &b);
+        let fields: Vec<&str> = d.changes.iter().map(|c| c.field.as_str()).collect();
+        assert_eq!(
+            fields,
+            vec!["os", "capacity.ram_gb", "port.rdp", "label.tier"]
+        );
+        assert_eq!(d.changes[1].before, "100000");
+        assert_eq!(d.changes[1].after, "4");
+        assert_eq!(d.changes[2].before, "added");
+        assert_eq!(d.changes[2].after, "ingress:3389/tcp");
+        assert_eq!(d.changes[3].before, "added");
+        assert_eq!(d.changes[3].after, "edge");
+        let d2 = diff_specs(&a, &b);
+        assert_eq!(d, d2);
+        assert!(d.render().contains("changes: 4"));
+        assert_eq!(d.diff_hash.len(), 64);
+        assert_eq!(d.to_hash, b.spec_hash());
+    }
+
+    #[test]
+    fn diff_reports_removed_port() {
+        let a = sample();
+        let mut b = sample();
+        b.ports.clear();
+        let d = diff_specs(&a, &b);
+        assert_eq!(d.changes.len(), 1);
+        assert_eq!(d.changes[0].field, "port.web");
+        assert_eq!(d.changes[0].after, "removed");
     }
 }
