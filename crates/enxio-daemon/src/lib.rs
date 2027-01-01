@@ -710,11 +710,11 @@ fn cmd_trace(args: &[String]) -> i32 {
                 Err(code) => return code,
             };
             let doc = trace.to_json();
+            let valid = matches!(doc.get("valid"), Some(json::Value::Bool(true)));
             if args.iter().any(|a| a == "--json") {
                 outln!("{}", json::stringify(&doc));
-                return 0;
+                return if valid { 0 } else { 1 };
             }
-            let valid = matches!(doc.get("valid"), Some(json::Value::Bool(true)));
             outln!("TRACE EXPORT");
             outln!("records: {}", trace.records.len());
             outln!("head: {}", trace.head());
@@ -1326,7 +1326,16 @@ mod tests {
             1
         );
         assert_eq!(
-            run_cli(&["trace".to_string(), "export".to_string(), tf]),
+            run_cli(&["trace".to_string(), "export".to_string(), tf.clone()]),
+            1
+        );
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "export".to_string(),
+                tf.clone(),
+                "--json".to_string(),
+            ]),
             1
         );
         assert_eq!(

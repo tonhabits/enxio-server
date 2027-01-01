@@ -69,6 +69,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.6.2 | OPE-20 (judul help em-dash → ASCII, guard test string GUI ASCII) | unit test + smoke Xvfb |
 | v0.6.3 | Screenshot tema terang/view help di README (bukti Q9 dari arsip v0.6.2) | capture X11 nyata + smoke arsip |
 | v0.7.0 | Q20 DONE (`trace export --json`, `trace append`), export_hash deterministik | unit test core + CLI + verify.sh + smoke arsip |
+| v0.7.1 | OPE-21: `trace export --json` exit 1 saat chain invalid (konsisten dengan mode human) | unit test CLI + smoke arsip |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)

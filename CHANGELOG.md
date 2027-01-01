@@ -3,6 +3,16 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.7.1] - 2027-01-02
+
+### Fixed
+
+- `enxio trace export --json` now exits 1 when the chain is invalid (`valid:false`),
+  matching the human-readable mode and the 0.7.0 release notes (OPE-21 from verifier
+  HOME-16). The JSON document is still printed so callers can parse `valid`/`export_hash`.
+- CLI test covers the invalid-chain `--json` exit code.
+- Workspace version bumped to 0.7.1.
+
 ## [0.7.0] - 2027-01-02
 
 ### Added
