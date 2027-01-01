@@ -126,7 +126,7 @@ pub fn next_page(page: &str) -> String {
 
 pub fn help_lines() -> Vec<String> {
     vec![
-        "ENXIO-SERVER — help & about".to_string(),
+        "ENXIO-SERVER - help & about".to_string(),
         "Keys : Tab switch view | T theme | +/- text size | R refresh | Q/Esc quit".to_string(),
         "View : overview = daemon heartbeat + audit trace + vision summaries".to_string(),
         "V1   : Exodus Router - opt-in VPS inventory, manifests, capsules".to_string(),
@@ -531,6 +531,10 @@ mod tests {
         let help = help_lines();
         assert!(help.iter().any(|l| l.contains("Keys")));
         assert!(help.iter().any(|l| l.contains("Exodus Router")));
+        assert!(help
+            .iter()
+            .filter(|l| !l.starts_with("Logs :") && !l.starts_with("Prefs:"))
+            .all(|l| l.is_ascii()));
         assert!(page_lines(Path::new("/nonexistent"), "help") == help);
         assert!(page_lines(Path::new("/nonexistent"), "overview")
             .iter()
