@@ -19,6 +19,15 @@ and the project uses semantic versioning.
   smoke results, SHA-256 of both archives, FAKTA vs SIMULASI labels) — verifier finding OPE-02.
 - Removed duplicate `gh pr merge` fallback in `auto-merge.yml` (OPE-05).
 
+### Fixed
+
+- Auto-merge now waits for all non-auto-merge CI checks to complete successfully before
+  merging (previously `gh pr merge --auto` merged immediately because the repository has no
+  required status checks, racing CI).
+- CI checkout fetches `refs/pull/<n>/head` for pull requests instead of the transient
+  `refs/pull/<n>/merge` ref, so late-finishing jobs no longer fail with
+  `couldn't find remote ref` after a PR merges.
+
 ## [0.1.0] - 2027-01-01
 
 ### Added
