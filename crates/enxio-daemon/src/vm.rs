@@ -190,6 +190,93 @@ impl Vm {
         Ok(ver)
     }
 
+    /// Verify a source directory's SHA256SUMS.txt (if present) before installing.
+    /// Returns the number of verified entries (0 when no sums file exists).
+    pub fn verify_source_sums(source: &Path) -> Result<usize, String> {
+        let sums = source.join("SHA256SUMS.txt");
+        if !sums.is_file() {
+            return Ok(0);
+        }
+        let text = fs::read_to_string(&sums)
+            .map_err(|e| format!("read {}: {}", sums.display(), e))?;
+        let mut verified = 0usize;
+        for (idx, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            let mut parts = line.splitn(2, char::is_whitespace);
+            let expected = parts.next().unwrap_or("").to_ascii_lowercase();
+            let rel = parts.next().unwrap_or("").trim().trim_start_matches("./");
+            if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(format!(
+                    "{} line {}: invalid SHA-256 entry",
+                    sums.display(),
+                    idx + 1
+                ));
+            }
+            if rel.is_empty() {
+                return Err(format!("{} line {}: missing file path", sums.display(), idx + 1));
+            }
+            let file = source.join(rel);
+            let bytes = fs::read(&file).map_err(|_| {
+                format!(
+                    "source checksum file lists {} but the file is missing",
+                    rel
+                )
+            })?;
+            let actual = sha256_hex(&bytes);
+            if actual != expected {
+                return Err(format!(
+                    "source checksum mismatch for {}: expected {}, got {}",
+                    rel, expected, actual
+                ));
+            }
+            verified += 1;
+        }
+        Ok(verified)
+    }
+
+    /// Recompute SHA-256 of every installed file recorded in versions.json.
+    pub fn verify_version(&self, version: &str) -> Result<usize, String> {
+        let idx = self.load_index()?;
+        let bins = idx
+            .versions
+            .get(version)
+            .ok_or_else(|| format!("version {} is not installed", version))?;
+        if bins.is_empty() {
+            return Err(format!("version {} has no recorded hashes", version));
+        }
+        let dir = self.versions_dir().join(version);
+        let mut count = 0usize;
+        for (name, expected) in bins {
+            let path = dir.join(name);
+            let bytes = fs::read(&path)
+                .map_err(|_| format!("installed file missing for {}: {}", version, name))?;
+            let actual = sha256_hex(&bytes);
+            if &actual != expected {
+                return Err(format!(
+                    "integrity check failed for {}: expected {}, got {}",
+                    path.display(),
+                    expected,
+                    actual
+                ));
+            }
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    pub fn verify_all(&self) -> Result<Vec<(String, usize)>, String> {
+        let idx = self.load_index()?;
+        let mut out = Vec::new();
+        for version in idx.versions.keys() {
+            let n = self.verify_version(version)?;
+            out.push((version.clone(), n));
+        }
+        Ok(out)
+    }
+
     fn copy_from_source(&self, version: &str, source: &Path) -> Result<(Vec<String>, BTreeMap<String, String>), String> {
         if !source.is_dir() {
             return Err(format!("source {} is not a directory", source.display()));
@@ -248,6 +335,7 @@ impl Vm {
                 version, version
             ));
         }
+        Self::verify_source_sums(source)?;
         let (copied, hashes) = self.copy_from_source(&version, source)?;
         let mut idx = idx;
         idx.versions.insert(version.clone(), hashes.clone());
@@ -288,6 +376,7 @@ impl Vm {
                 src_version, version
             ));
         }
+        Self::verify_source_sums(source)?;
         let (copied, hashes) = self.copy_from_source(version, source)?;
         let mut idx = idx;
         idx.versions.insert(version.to_string(), hashes.clone());
@@ -449,6 +538,49 @@ mod tests {
 
         assert!(vm.use_version("9.9.9").is_err());
         assert!(vm.reinstall("9.9.9", &s1).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn verifies_source_sums_and_installed_hashes() {
+        let root = tmp("verify");
+        let vm = Vm::new(root.join("home"));
+        let s = make_source(&root, "0.9.0", "bin-v1");
+        // good SHA256SUMS.txt
+        let h = sha256_hex(b"bin-v1");
+        fs::write(
+            s.join("SHA256SUMS.txt"),
+            format!("{}  enxio\n{}  enxio-app\n{}  enxio-serverd\n", h, h, h),
+        )
+        .unwrap();
+        vm.install(&s, None, false).unwrap();
+        assert_eq!(vm.verify_version("0.9.0").unwrap(), 5);
+        assert_eq!(vm.verify_all().unwrap().len(), 1);
+
+        // tamper installed binary -> verify fails
+        fs::write(vm.binary_path("0.9.0", "enxio"), "tampered").unwrap();
+        let err = vm.verify_version("0.9.0").unwrap_err();
+        assert!(err.contains("integrity check failed"));
+
+        // bad source sums -> install rejected
+        let bad = make_source(&root, "1.0.0", "bin-v2");
+        fs::write(
+            bad.join("SHA256SUMS.txt"),
+            format!("{}  enxio\n", sha256_hex(b"different")),
+        )
+        .unwrap();
+        let err = vm.install(&bad, None, false).unwrap_err();
+        assert!(err.contains("source checksum mismatch"));
+
+        // missing listed file -> rejected
+        let missing = make_source(&root, "1.1.0", "bin-v3");
+        fs::write(
+            missing.join("SHA256SUMS.txt"),
+            format!("{}  docs/ghost.md\n", sha256_hex(b"x")),
+        )
+        .unwrap();
+        let err = vm.install(&missing, None, false).unwrap_err();
+        assert!(err.contains("missing"));
         let _ = fs::remove_dir_all(&root);
     }
 

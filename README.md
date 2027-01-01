@@ -74,8 +74,9 @@ enxio vm use <version>                     # switch active version (instant)
 enxio vm reinstall <version> --from <dir>  # replace binaries of an installed version
 enxio vm current                           # print active version
 enxio vm data                              # show user data dir + file count/size
+enxio vm verify [<version>]                # recompute SHA-256 of installed files
 enxio vm remove <version>                  # remove a non-active version
-enxio-launcher launch app                  # launch active version's enxio-app
+enxio-launcher launch app                  # verify hashes, then launch active version's app
 ```
 
 - Versions live in `~/.enxio/versions/<version>/` (override home with `ENXIO_HOME` or
@@ -83,7 +84,12 @@ enxio-launcher launch app                  # launch active version's enxio-app
 - **User data is safe:** everything under `~/.enxio/data/` is never modified or removed by
   install, switch, reinstall, or remove operations (covered by unit tests and `verify.sh`).
 - `enxio-launcher` is the small launcher binary: `list`, `install`, `use`, `reinstall`,
-  `remove`, `current`, `data`, and `launch <app|cli|daemon>` run the active version's binary.
+  `remove`, `current`, `data`, `verify`, and `launch <app|cli|daemon>` run the active
+  version's binary.
+- **Integrity:** `vm install` / `vm reinstall` verify every entry of a source
+  `SHA256SUMS.txt` when present (mismatch or missing file is rejected); `vm verify`
+  recomputes installed SHA-256 hashes against `versions.json`; `launch` refuses to spawn a
+  binary whose hash does not match.
 
 ### Short CLI demo (WebM / MP4)
 
