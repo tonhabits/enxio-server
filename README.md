@@ -66,6 +66,12 @@ window behind it:
 *Real X11 capture of `enxio-app --gui` running from the `v0.4.0` release archive under Xvfb
 with live daemon state (`enxio-serverd` heartbeat + inventory/spec hashes + audit trace).*
 
+![ENXIO-SERVER desktop GUI — light theme, help view](docs/assets/screenshot-gui-light.png)
+
+*Same app in **light theme** on the **help view** (`--theme light --page help`), captured
+from the `v0.6.2` release archive under Xvfb: high-contrast light palette, ASCII-only
+glyphs, keys and both visions listed, log/prefs paths.*
+
 ## Version manager / launcher
 
 `enxio vm` (also available through `enxio-launcher`) selects, switches, and reinstalls

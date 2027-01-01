@@ -3,6 +3,19 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.6.3] - 2027-01-02
+
+### Added
+
+- README visual tour: `docs/assets/screenshot-gui-light.png` — real X11 capture of
+  `enxio-app --theme light --page help` from the `v0.6.2` release archive (high-contrast
+  light palette, ASCII-only glyphs, help view with keys, both visions, tools, log/prefs).
+  Archived in release assets via `docs/`.
+
+### Changed
+
+- Workspace version bumped to 0.6.3.
+
 ## [0.6.2] - 2027-01-02
 
 ### Fixed
