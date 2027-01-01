@@ -131,9 +131,12 @@ jobs:
           & "$dir/enxio.exe" router verify examples/router-inventory.json
           & "$dir/enxio-serverd.exe" --state-dir "$env:TEMP/enxio-smoke-state" --ticks 2 --interval-ms 0
           & "$dir/enxio-app.exe" --once --state-dir "$env:TEMP/enxio-smoke-state" | Select-String "Exodus Router"
-          $guiOut = & "$dir/enxio-app.exe" --gui --gui-exit-after-ms 2500 --state-dir "$env:TEMP/enxio-gui-state"
-          $guiOut | Write-Host
-          if ($LASTEXITCODE -ne 0) { throw "GUI smoke failed with exit code $LASTEXITCODE" }
+          $guiOutFile = Join-Path $env:TEMP "enxio-gui-smoke.txt"
+          $guiErrFile = Join-Path $env:TEMP "enxio-gui-smoke.err"
+          $p = Start-Process -FilePath (Resolve-Path "$dir/enxio-app.exe") -ArgumentList "--gui","--gui-exit-after-ms","2500","--state-dir","$env:TEMP/enxio-gui-state" -Wait -PassThru -RedirectStandardOutput $guiOutFile -RedirectStandardError $guiErrFile
+          $guiOut = Get-Content $guiOutFile -Raw
+          Write-Host $guiOut
+          if ($p.ExitCode -ne 0) { Write-Host (Get-Content $guiErrFile -Raw); throw "GUI smoke failed with exit code $($p.ExitCode)" }
           if (-not ($guiOut -match "gui window created")) { throw "GUI smoke did not create a window" }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $z = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
