@@ -540,6 +540,106 @@ pub fn diff_specs(a: &VpsSpec, b: &VpsSpec) -> SpecDiff {
     }
 }
 
+/// Parse either a single spec object or a fleet manifest `{ "specs": [ ... ] }`.
+pub fn parse_specs(v: &Value) -> Result<Vec<VpsSpec>, String> {
+    if let Some(arr) = v.get("specs").and_then(|x| x.as_arr()) {
+        if arr.is_empty() {
+            return Err("fleet manifest has an empty specs array".to_string());
+        }
+        let mut specs = Vec::new();
+        for item in arr {
+            specs.push(VpsSpec::from_json(item)?);
+        }
+        Ok(specs)
+    } else if v.get("specs").is_some() {
+        Err("fleet manifest 'specs' must be an array".to_string())
+    } else {
+        Ok(vec![VpsSpec::from_json(v)?])
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FleetQuota {
+    pub spec_count: usize,
+    pub raw: Capacity,
+    pub quota: Capacity,
+    pub over_target: bool,
+    pub fleet_hash: String,
+}
+
+impl FleetQuota {
+    pub fn to_json(&self) -> Value {
+        Value::obj(vec![
+            ("spec_count", Value::Int(self.spec_count as i64)),
+            ("raw", self.raw.to_json()),
+            ("quota", self.quota.to_json()),
+            ("over_target", Value::Bool(self.over_target)),
+            ("fleet_hash", Value::Str(self.fleet_hash.clone())),
+        ])
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        out.push_str("FLEET QUOTA\n");
+        out.push_str(&format!("specs: {}\n", self.spec_count));
+        out.push_str(&format!(
+            "raw: disk={} GB ram={} GB vram={} GB nvme={} GB\n",
+            self.raw.disk_gb, self.raw.ram_gb, self.raw.vram_gb, self.raw.nvme_gb
+        ));
+        out.push_str(&format!(
+            "quota: disk={} GB ram={} GB vram={} GB nvme={} GB\n",
+            self.quota.disk_gb, self.quota.ram_gb, self.quota.vram_gb, self.quota.nvme_gb
+        ));
+        out.push_str(&format!("over_target: {}\n", self.over_target));
+        out.push_str(&format!("fleet_hash: {}\n", self.fleet_hash));
+        out
+    }
+}
+
+/// Aggregate virtual quota over a fleet; each dimension is capped at TARGET_GB.
+/// Order-independent: the hash uses sorted spec hashes.
+pub fn fleet_quota(specs: &[VpsSpec]) -> FleetQuota {
+    let mut disk: u64 = 0;
+    let mut ram: u64 = 0;
+    let mut vram: u64 = 0;
+    let mut nvme: u64 = 0;
+    let mut hashes: Vec<String> = Vec::new();
+    for s in specs {
+        disk = disk.saturating_add(s.capacity.disk_gb);
+        ram = ram.saturating_add(s.capacity.ram_gb);
+        vram = vram.saturating_add(s.capacity.vram_gb);
+        nvme = nvme.saturating_add(s.capacity.nvme_gb);
+        hashes.push(s.spec_hash());
+    }
+    let raw = Capacity::new(disk, ram, vram, nvme);
+    let quota = Capacity::new(
+        disk.min(TARGET_GB),
+        ram.min(TARGET_GB),
+        vram.min(TARGET_GB),
+        nvme.min(TARGET_GB),
+    );
+    let over_target =
+        disk > TARGET_GB || ram > TARGET_GB || vram > TARGET_GB || nvme > TARGET_GB;
+    hashes.sort();
+    let canonical = json::stringify(&Value::obj(vec![
+        (
+            "spec_hashes",
+            Value::Arr(hashes.into_iter().map(Value::Str).collect()),
+        ),
+        ("raw", raw.to_json()),
+        ("quota", quota.to_json()),
+        ("over_target", Value::Bool(over_target)),
+    ]));
+    let fleet_hash = sha256_hex(canonical.as_bytes());
+    FleetQuota {
+        spec_count: specs.len(),
+        raw,
+        quota,
+        over_target,
+        fleet_hash,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -669,5 +769,51 @@ mod tests {
         assert_eq!(d.changes.len(), 1);
         assert_eq!(d.changes[0].field, "port.web");
         assert_eq!(d.changes[0].after, "removed");
+    }
+
+    #[test]
+    fn fleet_quota_sums_and_caps() {
+        let mut a = sample();
+        a.capacity = Capacity::new(80, 4, 0, 40);
+        a.name = "a".to_string();
+        let mut b = sample();
+        b.capacity = Capacity::new(160, 8, 0, 80);
+        b.name = "b".to_string();
+        let q = fleet_quota(&[a.clone(), b.clone()]);
+        assert_eq!(q.spec_count, 2);
+        assert_eq!(q.raw.disk_gb, 240);
+        assert_eq!(q.raw.ram_gb, 12);
+        assert_eq!(q.raw.nvme_gb, 120);
+        assert_eq!(q.quota.disk_gb, 240);
+        assert!(!q.over_target);
+        let q_rev = fleet_quota(&[b.clone(), a.clone()]);
+        assert_eq!(q.fleet_hash, q_rev.fleet_hash);
+
+        let big1 = sample();
+        let mut big2 = sample();
+        big2.name = "big2".to_string();
+        let over = fleet_quota(&[big1, big2]);
+        assert_eq!(over.raw.ram_gb, 200_000);
+        assert_eq!(over.quota.ram_gb, TARGET_GB);
+        assert!(over.over_target);
+        assert!(over.render().contains("over_target: true"));
+    }
+
+    #[test]
+    fn parse_specs_single_and_fleet() {
+        let single = sample();
+        let parsed = parse_specs(&json::parse(&single.canonical_json()).unwrap()).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0], single);
+
+        let fleet_json = r#"{"name":"f","specs":[
+            {"name":"n1","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":5},"os":"linux","ports":[]},
+            {"name":"n2","capacity":{"disk_gb":20,"ram_gb":2,"vram_gb":0,"nvme_gb":10},"os":"windows","ports":[]}
+        ]}"#;
+        let fleet = parse_specs(&json::parse(fleet_json).unwrap()).unwrap();
+        assert_eq!(fleet.len(), 2);
+        assert_eq!(fleet_quota(&fleet).raw.disk_gb, 30);
+        assert!(parse_specs(&json::parse(r#"{"name":"f","specs":[]}"#).unwrap()).is_err());
+        assert!(parse_specs(&json::parse(r#"{"name":"f","specs":{}}"#).unwrap()).is_err());
     }
 }

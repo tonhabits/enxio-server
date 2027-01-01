@@ -3,6 +3,24 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.3.0] - 2027-01-01
+
+### Added
+
+- Multi-spec fleet quota (Sprint 1, primary): `parse_specs` accepts a single spec or a fleet
+  manifest `{ "specs": [ ... ] }`; `fleet_quota(specs)` aggregates raw capacity per dimension,
+  caps the virtual quota at the 100 TB (100,000 GB) target, reports `over_target`, and emits an
+  order-independent SHA-256 `fleet_hash` over sorted spec hashes + raw/quota totals.
+- CLI `enxio spec quota <file> [<file> ...]` (accepts single specs and fleet manifests,
+  validates every spec first, exit 2 on missing arguments).
+- Example `examples/fleet-specs.json` (2 edge specs, raw disk 240 GB / RAM 12 GB / NVMe 120 GB).
+- Tests for fleet sums/caps, order-independent hash, `over_target`, fleet parsing, CLI;
+  `scripts/verify.sh` determinism + cap checks.
+
+### Changed
+
+- Workspace version bumped to 0.3.0; docs (ARCHITECTURE, ROADMAP, README) updated.
+
 ## [0.2.0] - 2027-01-01
 
 ### Added

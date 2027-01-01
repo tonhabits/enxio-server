@@ -51,6 +51,11 @@ depend on `enxio-core`; `enxio-daemon` depends on all three; `enxio-app` depends
     emitted in fixed order (name, os, capacity.disk_gb/ram_gb/vram_gb/nvme_gb, ports sorted
     by name, labels sorted by key) with `before -> after` strings; `diff_hash` is SHA-256
     over canonical JSON of the diff. CLI: `enxio spec diff <from> <to>`.
+  - `parse_specs(value)` accepts a single spec or a fleet manifest `{ "specs": [...] }`;
+    `fleet_quota(specs)` -> `FleetQuota { spec_count, raw, quota, over_target, fleet_hash }`
+    where raw sums each dimension (saturating), quota caps each dimension at `TARGET_GB`, and
+    `fleet_hash` is SHA-256 over sorted spec hashes + raw/quota/over_target. CLI:
+    `enxio spec quota <file> [<file> ...]`.
 
 ## enxio-capsule
 
