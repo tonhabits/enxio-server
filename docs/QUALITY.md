@@ -13,10 +13,10 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q3 | Proof trace & audit terlihat user | DONE | `enxio trace verify`, `daemon status`, `enxio-app` menampilkan audit head |
 | Q4 | Keamanan opt-in & default-deny ditegakkan + teruji | DONE | tes `opt_in=false` ditolak, `vault:` ref wajib, allowlist capsule default-deny, wildcard `*` ditolak |
 | Q5 | Onboarding: quickstart, examples, visual tour README | DONE | README Visual tour (GIF/SVG/screenshot/WebM+MP4), 7 examples, docs lengkap |
-| Q6 | App desktop sejati: dobel-klik jalan, tanpa jendela konsol, error jelas di log/dialog | OPEN | Target v0.4.x: GUI native Linux X11 + Windows Win32, `#![windows_subsystem = "windows"]`, log `~/.enxio/logs/enxio-app.log`, `.desktop` entry |
-| Q7 | Version manager/launcher: pilih, switch, reinstall versi; data user aman | OPEN | Target v0.4.x: `enxio vm list/install/use/reinstall/current`, store `~/.enxio/versions/`, data di `~/.enxio/data/` tidak disentuh |
-| Q8 | Ikon aplikasi menarik: jendela + `.ico`/`.png`, dipakai di app/README/arsip | OPEN | Target v0.4.x: `assets/icons/` (png multi-size + ico), `_NET_WM_ICON` (X11), `WM_SETICON` (Win32), embed README |
-| Q9 | Aksesibilitas: kontras tinggi, keyboard penuh, target sentuh besar, tanpa motion wajib | OPEN | Didesain bersama GUI: `q`/`Esc` tutup, `r`/F5 refresh, palet aman colorblind (hijau/biru/ungu + teks), ukuran font besar, tanpa animasi wajib |
+| Q6 | App desktop sejati: dobel-klik jalan, tanpa jendela konsol, error jelas di log/dialog | DONE | v0.4.0: GUI native Linux X11 + Windows Win32, `#![windows_subsystem = "windows"]`, log `~/.enxio/logs/enxio-app.log`, dialog error Windows, `.desktop` (`Terminal=false`) + `install-desktop.sh`; smoke `xvfb-run` + Windows CI (`gui window created`) |
+| Q7 | Version manager/launcher: pilih, switch, reinstall versi; data user aman | OPEN | Target v0.5.0: `enxio vm list/install/use/reinstall/current`, store `~/.enxio/versions/`, data di `~/.enxio/data/` tidak disentuh |
+| Q8 | Ikon aplikasi menarik: jendela + `.ico`/`.png`, dipakai di app/README/arsip | DONE | v0.4.0: `assets/icons/enxio.ico` + 5 ukuran PNG, embed RGBA/DIB ke binary, `_NET_WM_ICON` (X11), `WM_SETICON` (Win32), tampil di README, ikut arsip + checksum |
+| Q9 | Aksesibilitas: kontras tinggi, keyboard penuh, target sentuh besar, tanpa motion wajib | PARTIAL | v0.4.0: keyboard `R`/`Q`/`Esc`, palet kontras tinggi (teks terang di latar gelap), font GUI besar, tanpa animasi wajib; belum ada tema terang / skala font / navigasi Tab |
 | Q10 | Aplikasi ringan & cepat (tanpa dependensi eksternal rapuh) | DONE | 0 crate eksternal; binary rilis ~0.4–0.6 MB; perintah < 50 ms |
 | Q11 | Offline / tanpa jaringan & tanpa telemetri | DONE | 0 `std::net`; verifikator grep jaringan/exec/unsafe = 0 (sebelum GUI) |
 | Q12 | Higiene rilis: arsip Linux+Windows, checksum, smoke arsip, release notes bukti | DONE | release workflow + `scripts/smoke-release.sh`; verifikator harness 11/11 PASS |
@@ -62,7 +62,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.3.0 | Q1 (fleet quota deterministik, order-independent hash) | tes + verifikator 11/11 PASS |
 | v0.3.1 | Q5/Q14 (dokumentasi visual README + arsip) | GIF/SVG/PNG/WebM+MP4 di `docs/assets/`, OPE-07 CLOSED |
 | v0.3.2 | Q15 (riset domain nyata → keputusan) + Q16 partial (`.gitattributes` LF, verifikasi checksum Windows) | `docs/INSIGHTS-VPS.md` bersumber, `.gitattributes`, smoke Windows |
-| v0.4.x (rencana) | Q6/Q7/Q8/Q9 (desktop GUI native, version manager, ikon, aksesibilitas) | screenshot GUI, tes vm, ikon di arsip |
+| v0.4.0 | Q6 + Q8 (desktop GUI native tanpa konsol, ikon aplikasi, `.desktop`), Q9 partial (keyboard + kontras) | smoke GUI `xvfb-run` + Windows CI, ikon di arsip/README |
+| v0.5.0 (rencana) | Q7 (version manager/launcher + data aman), Q9 lanjutan (tema/skala) | tes `enxio vm`, screenshot GUI |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
 

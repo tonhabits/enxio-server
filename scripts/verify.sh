@@ -100,6 +100,24 @@ gif_bytes=$(wc -c < docs/assets/visions-architecture.gif)
 [ "$gif_bytes" -le 5242880 ] || { echo "GIF exceeds 5 MB: $gif_bytes" >&2; exit 1; }
 echo "visual assets OK (gif ${gif_bytes} bytes)"
 
+echo "== desktop GUI + icons =="
+for icon in assets/icons/enxio.ico assets/icons/enxio-32.png assets/icons/enxio-256.png assets/icons/enxio-512.png packaging/enxio-app.desktop scripts/install-desktop.sh; do
+  [ -s "$icon" ] || { echo "missing desktop asset: $icon" >&2; exit 1; }
+done
+if command -v xvfb-run >/dev/null 2>&1; then
+  GUI_OUT="$(xvfb-run -a "$APP" --gui --gui-exit-after-ms 2000 --state-dir "$TMP/state")"
+  echo "$GUI_OUT"
+  echo "$GUI_OUT" | grep -q "gui window created"
+else
+  echo "xvfb-run not available; skipping GUI smoke"
+fi
+set +e
+DISPLAY= WAYLAND_DISPLAY= "$APP" --gui --gui-exit-after-ms 100 > "$TMP/gui-err-out.txt" 2> "$TMP/gui-err.txt"
+GUI_ERR_RC=$?
+set -e
+[ "$GUI_ERR_RC" -eq 1 ] || { echo "GUI without display should exit 1 (got $GUI_ERR_RC)" >&2; exit 1; }
+grep -q "DISPLAY is not set" "$TMP/gui-err.txt"
+
 echo "== quality & domain docs =="
 for doc in docs/QUALITY.md docs/INSIGHTS-VPS.md .gitattributes; do
   [ -s "$doc" ] || { echo "missing doc: $doc" >&2; exit 1; }
