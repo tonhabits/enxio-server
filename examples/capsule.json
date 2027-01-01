@@ -1,0 +1,8 @@
+{
+  "id": "router-sandbox",
+  "allowlist": ["api.example.com", "*.internal.example.com"],
+  "egress_ports": [443, 22],
+  "max_memory_mb": 512,
+  "max_disk_mb": 1024,
+  "cpu_quota_permille": 250
+}

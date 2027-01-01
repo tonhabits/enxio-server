@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Smoke test an ENXIO-SERVER Linux release archive (not a local build).
+set -euo pipefail
+
+ARCHIVE="${1:?usage: smoke-release.sh <enxio-*-linux-x86_64.tar.gz>}"
+[ -f "$ARCHIVE" ] || { echo "archive not found: $ARCHIVE" >&2; exit 1; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+tar -xzf "$ARCHIVE" -C "$TMP"
+DIR="$(find "$TMP" -maxdepth 1 -mindepth 1 -type d | head -1)"
+echo "extracted: $DIR"
+cd "$DIR"
+
+echo "== archive contents =="
+ls -la
+for need in enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md SHA256SUMS.txt examples/spec-100tb.json examples/router-inventory.json docs/VISION.md; do
+  [ -e "$need" ] || { echo "missing $need in archive" >&2; exit 1; }
+done
+
+echo "== checksum =="
+sha256sum -c SHA256SUMS.txt
+
+echo "== binaries =="
+./enxio --version
+./enxio-serverd --version
+./enxio-app --version
+
+echo "== selfcheck =="
+./enxio selfcheck
+
+echo "== spec / router / capsule =="
+./enxio spec validate examples/spec-100tb.json
+./enxio spec show examples/spec-100tb.json | grep -q "SIMULATION"
+./enxio router verify examples/router-inventory.json
+./enxio router plan examples/router-inventory.json | grep -q "executed=false"
+./enxio capsule plan examples/capsule.json --check api.example.com | grep -q "ALLOW"
+./enxio capsule materialize examples/capsule.json --root "$TMP/caps"
+AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
+./enxio trace verify "$AUDIT"
+
+echo "== daemon + app =="
+./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
+./enxio daemon status --state-dir "$TMP/state" | grep -q "trace: OK records=2"
+./enxio-app --once --state-dir "$TMP/state" | grep -q "Exodus Router"
+
+echo "SMOKE RELEASE OK: $ARCHIVE"

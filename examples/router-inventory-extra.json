@@ -1,0 +1,20 @@
+{
+  "nodes": [
+    {
+      "id": "us-1",
+      "host": "us1.example.com",
+      "port": 2222,
+      "user": "ops",
+      "auth_ref": "vault:us-1",
+      "consent": {
+        "opt_in": true,
+        "basis": "owner",
+        "recorded_at": "2027-01-01T00:00:00Z"
+      },
+      "tags": ["america", "pool-b"],
+      "capacity": { "disk_gb": 40, "ram_gb": 2, "vram_gb": 0, "nvme_gb": 20 },
+      "os": "windows",
+      "status": "idle"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "ops": [
+    {
+      "op": "retag",
+      "id": "sg-1",
+      "tags": ["asia", "pool-b", "reconfigured"]
+    },
+    {
+      "op": "set_status",
+      "id": "sg-1",
+      "status": "active"
+    },
+    {
+      "op": "set_capacity",
+      "id": "eu-1",
+      "capacity": { "disk_gb": 320, "ram_gb": 16, "vram_gb": 0, "nvme_gb": 160 }
+    }
+  ]
+}

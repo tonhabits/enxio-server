@@ -1,0 +1,36 @@
+{
+  "nodes": [
+    {
+      "id": "sg-1",
+      "host": "sg1.example.com",
+      "port": 22,
+      "user": "ops",
+      "auth_ref": "vault:sg-1",
+      "consent": {
+        "opt_in": true,
+        "basis": "owner",
+        "recorded_at": "2027-01-01T00:00:00Z"
+      },
+      "tags": ["asia", "pool-a"],
+      "capacity": { "disk_gb": 80, "ram_gb": 4, "vram_gb": 0, "nvme_gb": 40 },
+      "os": "linux",
+      "status": "idle"
+    },
+    {
+      "id": "eu-1",
+      "host": "eu1.example.com",
+      "port": 22,
+      "user": "ops",
+      "auth_ref": "vault:eu-1",
+      "consent": {
+        "opt_in": true,
+        "basis": "explicit-opt-in",
+        "recorded_at": "2027-01-01T00:00:00Z"
+      },
+      "tags": ["europe", "pool-a"],
+      "capacity": { "disk_gb": 160, "ram_gb": 8, "vram_gb": 0, "nvme_gb": 80 },
+      "os": "linux",
+      "status": "active"
+    }
+  ]
+}

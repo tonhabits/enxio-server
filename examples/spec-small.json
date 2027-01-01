@@ -1,0 +1,17 @@
+{
+  "name": "enxio-edge-4gb",
+  "capacity": {
+    "disk_gb": 80,
+    "ram_gb": 4,
+    "vram_gb": 0,
+    "nvme_gb": 40
+  },
+  "os": "windows",
+  "ports": [
+    { "name": "rdp-ingress", "mode": "ingress", "port": 3389, "protocol": "tcp" }
+  ],
+  "labels": {
+    "class": "edge",
+    "reality": "simulation"
+  }
+}

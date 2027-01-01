@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/enxio-core",
+    "crates/enxio-capsule",
+    "crates/enxio-router",
+    "crates/enxio-daemon",
+    "crates/enxio-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/tonhabits/enxio-server"
+authors = ["Mulyonoic Press Inc"]
+
+[workspace.dependencies]
+enxio-core = { path = "crates/enxio-core" }
+enxio-capsule = { path = "crates/enxio-capsule" }
+enxio-router = { path = "crates/enxio-router" }
+
+[profile.release]
+opt-level = "s"
+lto = false
+strip = true

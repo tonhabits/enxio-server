@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
+and the project uses semantic versioning.
+
+## [0.1.0] - 2027-01-01
+
+### Added
+
+- Bootstrap of the `tonhabits/enxio-server` repository (Apache-2.0).
+- Zero-dependency Rust workspace: `enxio-core`, `enxio-capsule`, `enxio-router`,
+  `enxio-daemon`, `enxio-app`.
+- `enxio-core`: pure-Rust SHA-256, deterministic JSON parser/serializer, hash-chained
+  proof trace, and the Engineered VPS spec engine (capacity in GB with the 100 TB = 100,000 GB
+  target cap, OS profiles Linux/macOS/Windows/custom, ingress/egress port specs, quota
+  computation, honest SIMULATION claim class).
+- `enxio-capsule`: deterministic capsule spec with default-deny allowlist network policy,
+  port allowlist, fingerprint, materialization into a directory-scoped root, and
+  hash-chained audit log.
+- `enxio-router`: opt-in VPS inventory manifests (`vault:` credential handles only),
+  consent validation, deterministic merge/split/reconfigure operations, attestation hash,
+  simulated health report, and non-executing connection plan.
+- `enxio-daemon`: `enxio` CLI (selfcheck, spec, capsule, router, trace, daemon status) and
+  `enxio-serverd` daemon writing deterministic heartbeats and an audit trace.
+- `enxio-app`: `enxio-app` terminal dashboard with `--once` mode and `--version`.
+- `scripts/verify.sh` verification suite and GitHub Actions CI (Linux + Windows + macOS),
+  auto-merge, and release workflows.
+- Documentation: VISION, ARCHITECTURE, SECURITY, ROADMAP, INSIGHTS.
+- First public release `v0.1.0` with Linux `.tar.gz` and Windows `.zip` archives and
+  archive smoke tests.
