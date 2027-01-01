@@ -100,4 +100,12 @@ gif_bytes=$(wc -c < docs/assets/visions-architecture.gif)
 [ "$gif_bytes" -le 5242880 ] || { echo "GIF exceeds 5 MB: $gif_bytes" >&2; exit 1; }
 echo "visual assets OK (gif ${gif_bytes} bytes)"
 
+echo "== quality & domain docs =="
+for doc in docs/QUALITY.md docs/INSIGHTS-VPS.md .gitattributes; do
+  [ -s "$doc" ] || { echo "missing doc: $doc" >&2; exit 1; }
+done
+grep -q "Q6" docs/QUALITY.md
+grep -q "https://github.com/wnstify/rostr" docs/INSIGHTS-VPS.md
+git ls-files --eol README.md | grep -q "i/lf" || { echo "README must be LF in repo" >&2; exit 1; }
+
 echo "VERIFY OK"

@@ -27,7 +27,7 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 
 ![ENXIO-SERVER CLI — selfcheck, spec diff, fleet quota, capsule policy](docs/assets/screenshot-cli.png)
 
-*CLI screenshot rendered from real `v0.3.0` release archive output: `selfcheck`, `spec diff`,
+*CLI screenshot rendered from real `v0.3.1` release archive output: `selfcheck`, `spec diff`,
 `spec quota`, `capsule plan --check/--check-port`.*
 
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
@@ -41,7 +41,8 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 [Play WebM clip](docs/assets/cli-demo.webm) · [Play MP4 clip](docs/assets/cli-demo.mp4) — ~10 s
 walkthrough: `selfcheck` → `spec diff` → `spec quota` → `capsule plan` → `router plan` →
 `enxio-serverd` ticks → `enxio-app --once`. All outputs are deterministic and captured from the
-`v0.3.0` release archive; the app is a terminal dashboard (no GUI claimed).
+`v0.3.1` release archive; the app is currently a terminal dashboard (native desktop GUI is
+tracked as Q6 in [docs/QUALITY.md](docs/QUALITY.md)).
 
 ## Hard boundaries (non-negotiable)
 
@@ -113,6 +114,8 @@ before uploading them.
 - [docs/SECURITY.md](docs/SECURITY.md)
 - [docs/ROADMAP.md](docs/ROADMAP.md)
 - [docs/INSIGHTS.md](docs/INSIGHTS.md)
+- [docs/INSIGHTS-VPS.md](docs/INSIGHTS-VPS.md) — real-world domain research
+- [docs/QUALITY.md](docs/QUALITY.md) — core experience quality checklist
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## License
