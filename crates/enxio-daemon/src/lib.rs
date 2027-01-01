@@ -20,16 +20,17 @@ use enxio_capsule::{append_audit, materialize, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
-    diff_specs, fleet_quota, parse_specs, Capacity, OsProfile, PortSpec, VpsSpec, TARGET_GB,
+    bench_specs, diff_specs, fleet_quota, parse_specs, Capacity, OsProfile, PortSpec, VpsSpec,
+    TARGET_GB,
 };
 use enxio_core::trace::ProofTrace;
 use enxio_core::VERSION;
-use enxio_router::{Inventory, RouterOp};
+use enxio_router::{bench_inventory, Inventory, RouterOp};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "\
 enxio — ENXIO-SERVER deterministic CLI (CSTLR-CPM)
@@ -51,6 +52,7 @@ USAGE:
   enxio trace verify <file>
   enxio trace export <file> [--json]
   enxio trace append <file> --kind <kind> --payload <payload>
+  enxio bench [--count <n>] [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -121,6 +123,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         "capsule" => cmd_capsule(&argv[1..]),
         "router" => cmd_router(&argv[1..]),
         "trace" => cmd_trace(&argv[1..]),
+        "bench" => cmd_bench(&argv[1..]),
         "daemon" => cmd_daemon(&argv[1..]),
         "vm" => cmd_vm(&argv[1..]),
         other => {
@@ -788,6 +791,78 @@ fn cmd_trace(args: &[String]) -> i32 {
     }
 }
 
+fn cmd_bench(args: &[String]) -> i32 {
+    let count: usize = match flag_value(args, "--count") {
+        Some(raw) => match raw.parse::<usize>() {
+            Ok(n) if (1..=10_000).contains(&n) => n,
+            _ => {
+                errln!("error: --count must be an integer between 1 and 10000");
+                return 2;
+            }
+        },
+        None => 120,
+    };
+    let json_out = args.iter().any(|a| a == "--json");
+    let started = Instant::now();
+    let specs = bench_specs(count);
+    let invalid: Vec<String> = specs
+        .iter()
+        .flat_map(|s| s.validate().into_iter().map(move |e| format!("{}: {}", s.name, e)))
+        .collect();
+    if !invalid.is_empty() {
+        errln!("error: bench generated invalid specs: {}", invalid[0]);
+        return 1;
+    }
+    let quota_a = fleet_quota(&specs);
+    let quota_b = fleet_quota(&bench_specs(count));
+    let inventory = bench_inventory(count);
+    let inv_errors = inventory.validate();
+    if !inv_errors.is_empty() {
+        errln!("error: bench generated invalid inventory: {}", inv_errors[0]);
+        return 1;
+    }
+    let attestation_a = inventory.attestation();
+    let attestation_b = bench_inventory(count).attestation();
+    let plan_steps = inventory.connection_plan().len();
+    let health = inventory.health_report().len();
+    let elapsed_ms = started.elapsed().as_millis() as i64;
+    let deterministic = quota_a.fleet_hash == quota_b.fleet_hash
+        && attestation_a == attestation_b
+        && quota_a.spec_count == count
+        && inventory.nodes.len() == count;
+    let quota_hash = sha256_hex(json::stringify(&quota_a.to_json()).as_bytes());
+    if json_out {
+        let doc = Value::obj(vec![
+            ("count", Value::Int(count as i64)),
+            ("deterministic", Value::Bool(deterministic)),
+            ("elapsed_ms", Value::Int(elapsed_ms)),
+            ("fleet_hash", Value::Str(quota_a.fleet_hash.clone())),
+            ("health_nodes", Value::Int(health as i64)),
+            ("inventory_attestation", Value::Str(attestation_a)),
+            ("plan_steps", Value::Int(plan_steps as i64)),
+            ("quota_hash", Value::Str(quota_hash)),
+            ("specs", Value::Int(specs.len() as i64)),
+        ]);
+        outln!("{}", json::stringify(&doc));
+    } else {
+        outln!("BENCH FLEET");
+        outln!("specs: {}", specs.len());
+        outln!("nodes: {}", inventory.nodes.len());
+        outln!("fleet_hash: {}", quota_a.fleet_hash);
+        outln!("quota_hash: {}", quota_hash);
+        outln!("inventory_attestation: {}", attestation_a);
+        outln!("plan_steps: {}", plan_steps);
+        outln!("health_nodes: {}", health);
+        outln!("deterministic: {}", deterministic);
+        outln!("elapsed_ms: {}", elapsed_ms);
+    }
+    if deterministic {
+        0
+    } else {
+        1
+    }
+}
+
 fn cmd_daemon(args: &[String]) -> i32 {
     if args.is_empty() || args[0] != "status" {
         errln!("usage: enxio daemon status --state-dir <dir>");
@@ -1343,6 +1418,35 @@ mod tests {
             2
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bench_cli_large_fleet() {
+        assert_eq!(
+            run_cli(&[
+                "bench".to_string(),
+                "--count".to_string(),
+                "150".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "bench".to_string(),
+                "--count".to_string(),
+                "120".to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["bench".to_string(), "--count".to_string(), "0".to_string()]),
+            2
+        );
+        assert_eq!(
+            run_cli(&["bench".to_string(), "--count".to_string(), "abc".to_string()]),
+            2
+        );
     }
 
     #[test]

@@ -93,6 +93,12 @@ grep -q "check-port 80: DENY" "$TMP/capsule-port-deny.txt"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 "$ENXIO" trace verify "$AUDIT"
 
+echo "== bench (Q19) =="
+"$ENXIO" bench --count 120 --json > "$TMP/bench.json"
+grep -q '"deterministic":true' "$TMP/bench.json"
+grep -q '"specs":120' "$TMP/bench.json"
+grep -q '"plan_steps":96' "$TMP/bench.json"
+
 echo "== daemon + app =="
 "$SERVERD" --state-dir "$TMP/state" --ticks 3 --interval-ms 0
 "$ENXIO" daemon status --state-dir "$TMP/state" | tee "$TMP/daemon-status.txt"
