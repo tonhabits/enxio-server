@@ -1,0 +1,19 @@
+[package]
+name = "enxio-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+enxio-core.workspace = true
+enxio-capsule.workspace = true
+enxio-router.workspace = true
+
+[[bin]]
+name = "enxio"
+path = "src/bin/enxio.rs"
+
+[[bin]]
+name = "enxio-serverd"
+path = "src/bin/enxio-serverd.rs"

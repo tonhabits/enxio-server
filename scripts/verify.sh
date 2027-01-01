@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# ENXIO-SERVER verification suite: tests + CLI smoke + determinism checks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== cargo test --workspace =="
+cargo test --workspace
+
+echo "== cargo build --workspace =="
+cargo build --workspace
+
+BIN_DIR="${CARGO_TARGET_DIR:-target}/debug"
+ENXIO="$BIN_DIR/enxio"
+SERVERD="$BIN_DIR/enxio-serverd"
+APP="$BIN_DIR/enxio-app"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "== version =="
+"$ENXIO" --version
+"$SERVERD" --version
+"$APP" --version
+
+echo "== selfcheck =="
+"$ENXIO" selfcheck | tee "$TMP/selfcheck1.txt"
+"$ENXIO" selfcheck > "$TMP/selfcheck2.txt"
+diff -u "$TMP/selfcheck1.txt" "$TMP/selfcheck2.txt"
+
+echo "== engineered vps spec =="
+"$ENXIO" spec validate examples/spec-100tb.json
+"$ENXIO" spec show examples/spec-100tb.json > "$TMP/spec1.txt"
+"$ENXIO" spec show examples/spec-100tb.json > "$TMP/spec2.txt"
+diff -u "$TMP/spec1.txt" "$TMP/spec2.txt"
+grep -q "SIMULATION" "$TMP/spec1.txt"
+"$ENXIO" spec validate examples/spec-small.json
+
+echo "== exodus router =="
+"$ENXIO" router verify examples/router-inventory.json
+"$ENXIO" router verify examples/router-inventory.json > "$TMP/router1.txt"
+"$ENXIO" router verify examples/router-inventory.json > "$TMP/router2.txt"
+diff -u "$TMP/router1.txt" "$TMP/router2.txt"
+"$ENXIO" router plan examples/router-inventory.json | tee "$TMP/router-plan.txt"
+grep -q "executed=false" "$TMP/router-plan.txt"
+"$ENXIO" router merge examples/router-inventory.json examples/router-inventory-extra.json --out "$TMP/merged.json"
+"$ENXIO" router verify "$TMP/merged.json"
+"$ENXIO" router split "$TMP/merged.json" --tag pool-b --out-dir "$TMP/split"
+"$ENXIO" router verify "$TMP/split/selected.json"
+"$ENXIO" router verify "$TMP/split/rest.json"
+"$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/reconfigured.json"
+"$ENXIO" router verify "$TMP/reconfigured.json"
+
+echo "== capsule =="
+"$ENXIO" capsule plan examples/capsule.json --check api.example.com | tee "$TMP/capsule-plan.txt"
+grep -q "check api.example.com: ALLOW" "$TMP/capsule-plan.txt"
+"$ENXIO" capsule plan examples/capsule.json --check evil.example.com > "$TMP/capsule-deny.txt"
+grep -q "check evil.example.com: DENY" "$TMP/capsule-deny.txt"
+"$ENXIO" capsule materialize examples/capsule.json --root "$TMP/caps"
+AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
+"$ENXIO" trace verify "$AUDIT"
+
+echo "== daemon + app =="
+"$SERVERD" --state-dir "$TMP/state" --ticks 3 --interval-ms 0
+"$ENXIO" daemon status --state-dir "$TMP/state" | tee "$TMP/daemon-status.txt"
+grep -q "trace: OK records=3" "$TMP/daemon-status.txt"
+"$ENXIO" trace verify "$TMP/state/daemon.trace"
+"$APP" --once --state-dir "$TMP/state" > "$TMP/app1.txt"
+"$APP" --once --state-dir "$TMP/state" > "$TMP/app2.txt"
+diff -u "$TMP/app1.txt" "$TMP/app2.txt"
+grep -q "Exodus Router" "$TMP/app1.txt"
+grep -q "Engineered VPS" "$TMP/app1.txt"
+
+echo "VERIFY OK"

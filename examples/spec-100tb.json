@@ -1,0 +1,19 @@
+{
+  "name": "enxio-reference-100tb",
+  "capacity": {
+    "disk_gb": 100000,
+    "ram_gb": 100000,
+    "vram_gb": 100000,
+    "nvme_gb": 100000
+  },
+  "os": "linux",
+  "ports": [
+    { "name": "web-ingress", "mode": "ingress", "port": 443, "protocol": "tcp" },
+    { "name": "api-egress", "mode": "egress", "port": 8443, "protocol": "tcp" }
+  ],
+  "labels": {
+    "class": "reference",
+    "reality": "simulation",
+    "target": "100tb-per-dimension"
+  }
+}

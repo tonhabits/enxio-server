@@ -1,0 +1,169 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach assets to
+        required: true
+        default: v0.1.0
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            slug: linux-x86_64
+            ext: tar.gz
+          - os: windows-latest
+            slug: windows-x86_64
+            ext: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout release tag (SHA-256 repository)
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "refs/tags/${{ steps.tag.outputs.tag }}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release --workspace
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          DIR="dist/enxio-${TAG}-linux-x86_64"
+          mkdir -p "$DIR/examples" "$DIR/docs"
+          cp target/release/enxio target/release/enxio-serverd target/release/enxio-app "$DIR/"
+          cp README.md LICENSE CHANGELOG.md "$DIR/"
+          cp examples/*.json "$DIR/examples/"
+          cp docs/*.md "$DIR/docs/"
+          (cd "$DIR" && sha256sum enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md examples/*.json docs/*.md > SHA256SUMS.txt)
+          tar -czf "dist/enxio-${TAG}-linux-x86_64.tar.gz" -C dist "enxio-${TAG}-linux-x86_64"
+          ls -lh dist
+
+      - name: Smoke test Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/smoke-release.sh "dist/enxio-${{ steps.tag.outputs.tag }}-linux-x86_64.tar.gz"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.tag }}"
+          $dir = "dist/enxio-$tag-windows-x86_64"
+          New-Item -ItemType Directory -Force -Path "$dir/examples" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$dir/docs" | Out-Null
+          Copy-Item target/release/enxio.exe, target/release/enxio-serverd.exe, target/release/enxio-app.exe "$dir/"
+          Copy-Item README.md, LICENSE, CHANGELOG.md "$dir/"
+          Copy-Item examples/*.json "$dir/examples/"
+          Copy-Item docs/*.md "$dir/docs/"
+          $files = @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md")
+          $files += (Get-ChildItem "$dir/examples/*.json" | ForEach-Object { "examples/$($_.Name)" })
+          $files += (Get-ChildItem "$dir/docs/*.md" | ForEach-Object { "docs/$($_.Name)" })
+          $hashes = @()
+          foreach ($f in $files) {
+            $h = (Get-FileHash -Algorithm SHA256 (Join-Path $dir $f)).Hash.ToLower()
+            $hashes += "$h  $f"
+          }
+          Set-Content -Path (Join-Path $dir "SHA256SUMS.txt") -Value $hashes -Encoding ascii
+          Compress-Archive -Path $dir -DestinationPath "dist/enxio-$tag-windows-x86_64.zip" -Force
+          Get-ChildItem dist
+
+      - name: Smoke test Windows archive contents
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.tag.outputs.tag }}"
+          $dir = "dist/enxio-$tag-windows-x86_64"
+          $zip = "dist/enxio-$tag-windows-x86_64.zip"
+          & "$dir/enxio.exe" --version
+          & "$dir/enxio.exe" selfcheck
+          & "$dir/enxio.exe" spec validate examples/spec-100tb.json
+          & "$dir/enxio.exe" router verify examples/router-inventory.json
+          & "$dir/enxio-serverd.exe" --state-dir "$env:TEMP/enxio-smoke-state" --ticks 2 --interval-ms 0
+          & "$dir/enxio-app.exe" --once --state-dir "$env:TEMP/enxio-smoke-state" | Select-String "Exodus Router"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          $names = @($z.Entries | ForEach-Object { $_.FullName })
+          $z.Dispose()
+          foreach ($need in @("enxio.exe", "enxio-serverd.exe", "enxio-app.exe", "README.md", "LICENSE", "CHANGELOG.md", "SHA256SUMS.txt", "examples/spec-100tb.json", "examples/router-inventory.json", "docs/VISION.md", "docs/ARCHITECTURE.md", "docs/SECURITY.md", "docs/ROADMAP.md", "docs/INSIGHTS.md")) {
+            if (-not ($names | Where-Object { $_ -like "*/$need" })) { throw "Windows archive missing $need" }
+          }
+          Write-Host "windows archive contents ok"
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: enxio-${{ matrix.slug }}
+          path: dist/enxio-*.${{ matrix.ext }}
+          if-no-files-found: error
+
+  attach:
+    name: attach assets to release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag
+        id: tag
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Checksum packages and attach to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          mkdir -p out
+          find packages -maxdepth 1 -type f \( -name 'enxio-*.tar.gz' -o -name 'enxio-*.zip' \) -exec cp {} out/ \;
+          ls -lh out
+          (cd out && sha256sum enxio-*.tar.gz enxio-*.zip > SHA256SUMS-packages)
+          (cd out && for f in enxio-*.tar.gz enxio-*.zip; do sha256sum "$f" > "$f.sha256"; done)
+          ls -lh out
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "ENXIO-SERVER $TAG" --notes "ENXIO-SERVER $TAG — deterministic zero-LLM control plane for Exodus Router (opt-in VPS inventory) and Engineered VPS (declarative virtual quota specs, SIMULATION). Release assets built and smoke-tested by the release workflow. See CHANGELOG.md."
+          fi
+          gh release upload "$TAG" out/* --clobber -R "$GITHUB_REPOSITORY"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | .name + "  " + (.size | tostring)'

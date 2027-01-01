@@ -1,0 +1,51 @@
+# ROADMAP — ENXIO-SERVER
+
+Priority order: **primary** (core of both visions) → **secondary** (dashboard/packaging) →
+**optional** (community/marketplace).
+
+## Sprint 0 — Bootstrap (v0.1.0) — DONE
+
+- Public repo, Apache-2.0, docs set (VISION, ARCHITECTURE, SECURITY, ROADMAP, INSIGHTS).
+- Rust workspace: enxio-core, enxio-capsule, enxio-router, enxio-daemon, enxio-app.
+- CLI `enxio`, daemon `enxio-serverd`, dashboard `enxio-app`.
+- `scripts/verify.sh`, CI (Linux/Windows/macOS), auto-merge, release workflow.
+- Release v0.1.0 Linux `.tar.gz` + Windows `.zip` + archive smoke tests.
+
+## Sprint 1 — Engineered VPS core (primary)
+
+- Spec diff/plan engine: compare two specs, produce deterministic change plans with proof hashes.
+- Multi-spec fleet manifests (`specs[]`) with aggregate quota accounting and per-dimension caps.
+- Spec validation rules: port conflicts, OS-specific constraints, label schema.
+- `enxio spec diff`, `enxio spec quota` commands and tests.
+- Proof trace export/import round-trip in CLI (`enxio trace append/export`).
+
+## Sprint 2 — Exodus Router core (primary)
+
+- Inventory manifest v2: node groups, region tags, capacity pools.
+- Attestation workflow: deterministic challenge/response record format (offline verifiable).
+- Capsule policy enforcement helpers and audit event catalog.
+- Live connector interface (trait) with a local loopback/SSH mock for tests; no real network
+  access until the operator registers a node in the vault.
+- Router plan diff and rollback manifests.
+
+## Sprint 3 — Capsule hardening (primary)
+
+- Linux namespace/cgroup execution path (opt-in, privileged) with tests on CI where possible.
+- Windows Job Object isolation research; honest capability matrix per OS.
+- Credential vault file format (0600) with reference resolution and redaction tests.
+
+## Sprint 4 — Secondary
+
+- `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
+- Service install helpers (systemd user unit / Windows Task Scheduler script).
+- Packaging polish: installers, completion scripts.
+
+## Sprint 5 — Optional
+
+- Community manifest registry and sharing workflow (opt-in, no secrets).
+- Marketplace concepts for capsules/specs, only after primary and secondary are stable.
+
+## Perpetual cycle
+
+Each increment: small focused change → tests → docs + CHANGELOG + version → PR → release
+assets → archive smoke test. FAKTA vs SIMULASI labels are updated in every release note.

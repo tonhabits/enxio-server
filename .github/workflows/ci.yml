@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # This repository uses SHA-256 object format. actions/checkout initializes
+      # a SHA-1 repository, which fails with "mismatched algorithms: client sha1;
+      # server sha256". Initialize the checkout with SHA-256 explicitly instead.
+      - name: Checkout (SHA-256 repository)
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${{ github.ref }}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Tests (all crates)
+        run: cargo test --workspace
+
+      - name: Verify suite (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/verify.sh
+
+      - name: Build + smoke (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cargo build --workspace
+          ./target/debug/enxio selfcheck
+          ./target/debug/enxio spec validate examples/spec-100tb.json
+          ./target/debug/enxio router verify examples/router-inventory.json
+          ./target/debug/enxio-app --once | grep -q "Exodus Router"
+
+      - name: Build + smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build --workspace
+          ./target/debug/enxio.exe selfcheck
+          ./target/debug/enxio.exe spec validate examples/spec-100tb.json
+          ./target/debug/enxio.exe router verify examples/router-inventory.json
+          ./target/debug/enxio-serverd.exe --state-dir "$TEMP/enxio-state" --ticks 2 --interval-ms 0
+          ./target/debug/enxio.exe daemon status --state-dir "$TEMP/enxio-state" | grep -q "trace: OK records=2"
+          ./target/debug/enxio-app.exe --once --state-dir "$TEMP/enxio-state" | grep -q "Exodus Router"

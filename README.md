@@ -1,0 +1,93 @@
+# ENXIO-SERVER
+
+**my vps, your vps, our vps(s)**
+
+ENXIO-SERVER is a deterministic, zero-LLM control plane for two separate visions:
+
+1. **Exodus Router** — orchestrate existing VPS nodes that you own or that explicitly opt in.
+   Ultra-modular: nodes are combined, split, and reconfigured through deterministic manifests.
+   Every router module is designed to run inside an isolated Rust-based capsule with an
+   allowlist network policy and a hash-chained audit trail.
+2. **Engineered VPS** — a declarative specification layer for capacity (disk, RAM, VRAM, NVMe),
+   OS profile (Linux, macOS, Windows, custom), and custom ingress/egress ports.
+   Specs are deterministic, quota-based, and reported honestly as **SIMULATION** where no
+   physical capacity is claimed. The 100 TB per dimension target is a design target, not a
+   physical claim.
+
+The project follows **CSTLR-CPM**: deterministic core, zero LLM, SHA-256 proof traces,
+cross-source verification, and explicit FAKTA vs SIMULASI labels. Credentials and audit
+trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs, or the repo.
+
+## Hard boundaries (non-negotiable)
+
+- Only servers **owned by the operator** or with **explicit opt-in** may appear in an inventory.
+  The validator rejects any node whose consent is missing.
+- **No scanning, no brute force, no unauthorized access, no credential reuse.**
+- Router "orchestration" means inventory planning and verification of legitimate nodes.
+- Credentials are referenced by `vault:<name>` handles only; the vault itself is external.
+- No network probing is performed in v0.1.0. Live SSH connectors are gated on operator-registered
+  nodes in a later sprint.
+
+## Workspace
+
+| Crate | Role |
+| --- | --- |
+| `enxio-core` | Deterministic spec engine, SHA-256, canonical JSON, proof trace |
+| `enxio-capsule` | Isolated capsule policy, allowlist evaluation, materialization, audit |
+| `enxio-router` | Opt-in VPS inventory manifests, merge/split/reconfigure, attestation |
+| `enxio-daemon` | `enxio` CLI + `enxio-serverd` daemon |
+| `enxio-app` | `enxio-app` terminal dashboard |
+
+Zero external crate dependencies: the workspace builds offline with the Rust standard library only.
+
+## Quickstart
+
+```bash
+cargo build --workspace
+
+# Deterministic self-check
+target/debug/enxio selfcheck
+
+# Engineered VPS spec (Vision 2)
+target/debug/enxio spec validate examples/spec-100tb.json
+target/debug/enxio spec show examples/spec-100tb.json
+
+# Exodus Router inventory (Vision 1)
+target/debug/enxio router verify examples/router-inventory.json
+target/debug/enxio router plan examples/router-inventory.json
+
+# Capsule (isolated virtual env)
+target/debug/enxio capsule plan examples/capsule.json --check api.example.com
+target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-caps
+
+# Daemon + dashboard
+target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 0
+target/debug/enxio daemon status --state-dir /tmp/enxio-state
+target/debug/enxio-app --once --state-dir /tmp/enxio-state
+```
+
+Run the full verification suite:
+
+```bash
+bash scripts/verify.sh
+```
+
+## Releases
+
+Each release ships Linux (`enxio-<tag>-linux-x86_64.tar.gz`) and Windows
+(`enxio-<tag>-windows-x86_64.zip`) archives with `enxio`, `enxio-serverd`, `enxio-app`,
+docs, examples, and `SHA256SUMS.txt`. The release workflow smoke-tests the archives
+before uploading them.
+
+## Docs
+
+- [docs/VISION.md](docs/VISION.md)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/SECURITY.md](docs/SECURITY.md)
+- [docs/ROADMAP.md](docs/ROADMAP.md)
+- [docs/INSIGHTS.md](docs/INSIGHTS.md)
+- [CHANGELOG.md](CHANGELOG.md)
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

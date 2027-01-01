@@ -1,0 +1,46 @@
+# SECURITY — ENXIO-SERVER
+
+## Hard security boundaries
+
+ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastructure only.
+
+- **Opt-in only.** Every router node must carry `consent.opt_in = true` with basis `owner` or
+  `explicit-opt-in`. The validator rejects the entire inventory otherwise.
+- **No scanning.** The codebase performs no port scanning, host discovery, or probing.
+- **No unauthorized access.** No brute force, no credential reuse, no bypass of provider ToS.
+- **Credentials by reference.** Manifests only hold `vault:<name>` handles. Secret material
+  must never be written to manifests, traces, logs, or the repository.
+- **Default deny.** Capsule network policy denies everything not explicitly allowlisted;
+  the wildcard `*` is rejected at validation time.
+
+## LTC (Local Trusted Core) hygiene
+
+- Secrets stay in an external vault (operator-managed, file mode `0600`, outside the repo).
+- Logs and proof traces contain event kinds and deterministic payloads only; never secrets.
+- Capsule audit trails are hash-chained; any edit breaks verification.
+- Daemon state lives under a local `--state-dir`; no telemetry, no outbound network calls.
+
+## Threat model (v0.1.0)
+
+| Threat | Mitigation | Status |
+| --- | --- | --- |
+| Unauthorized host added to inventory | Consent validation rejects non-opt-in nodes | Implemented, tested |
+| Secret leaked into manifest | `vault:` reference format enforced; tests reject free-form secrets | Implemented, tested |
+| Tampered audit/proof trace | SHA-256 hash chain verification | Implemented, tested |
+| Capsule reaching unlisted host | Default-deny allowlist, wildcard `*` forbidden | Implemented, tested (policy level) |
+| Malicious manifest input | Strict integer-only JSON parser, explicit validation errors | Implemented, tested |
+| Kernel-level isolation escape | Namespace/cgroup enforcement | **Not yet implemented**; directory+policy only in v0.1.0 |
+| Supply chain | Zero external crate dependencies | Implemented |
+
+## Honest disclosure
+
+- v0.1.0 does **not** create Linux namespaces or cgroups. `enxio-capsule` materializes an
+  isolated directory with policy files and an audit chain. Kernel-level isolation is planned
+  and must be implemented and verified before it is claimed.
+- v0.1.0 does **not** open network connections. Router connection plans are descriptive
+  (`executed: false`). Live connectors will require explicit operator registration.
+
+## Reporting
+
+Open a private security advisory on GitHub or contact the maintainers directly. Do not include
+credentials or live host details in public issues.
