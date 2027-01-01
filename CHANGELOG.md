@@ -3,6 +3,29 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.3.1] - 2027-01-01
+
+### Added
+
+- Visual documentation in `docs/assets/` embedded directly in README (owner directive
+  2027-01-01 14:44 UTC; verifier finding OPE-07):
+  - `visions-architecture.gif` (animated two-visions architecture, 91 KB, ≤5 MB) and
+    `visions-architecture.svg` (animated SVG with CSS/SMIL motion) plus poster PNG.
+  - `screenshot-cli.png` and `screenshot-dashboard.png` rendered from real `v0.3.0` release
+    archive outputs (`selfcheck`, `spec diff`, `spec quota`, `capsule plan`, `enxio-app --once`).
+  - `cli-demo.webm` + `cli-demo.mp4` (~10 s deterministic CLI walkthrough) and poster PNG.
+- Release archives now include all of `docs/` recursively (including `docs/assets/`) with
+  checksums; `scripts/smoke-release.sh` verifies visual assets exist, GIF ≤ 5 MB, and README
+  embeds; `scripts/verify.sh` checks the same in the repo.
+
+### Fixed
+
+- `enxio-app` header box lines are now padded to the exact frame width (aligned borders).
+
+### Changed
+
+- Workspace version bumped to 0.3.1; README visual tour section; ROADMAP updated.
+
 ## [0.3.0] - 2027-01-01
 
 ### Added

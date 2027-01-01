@@ -52,8 +52,8 @@ fn short(hash: &str) -> String {
 pub fn render_frame(state_dir: &Path) -> String {
     let mut out = String::new();
     out.push_str("+--------------------------------------------------------------+\n");
-    out.push_str(&format!("| ENXIO-SERVER v{:<45}|\n", VERSION));
-    out.push_str("| my vps, your vps, our vps(s)                                 |\n");
+    out.push_str(&format!("| {:<60} |\n", format!("ENXIO-SERVER v{}", VERSION)));
+    out.push_str(&format!("| {:<60} |\n", "my vps, your vps, our vps(s)"));
     out.push_str("+--------------------------------------------------------------+\n");
     match read_heartbeat(state_dir) {
         Some(hb) => {
