@@ -3,6 +3,22 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.1.1] - 2027-01-01
+
+### Added
+
+- `enxio capsule plan --check-port <port>`: evaluates the capsule egress port allowlist
+  (ALLOW/DENY) from the CLI, exposing `CapsuleSpec::port_allowed` with validation of the
+  port argument (exit code 2 on invalid input). Covered by unit test and `scripts/verify.sh`.
+- Committed `Cargo.lock` and switched CI/release builds to `cargo ... --locked` for
+  reproducible builds (verifier finding OPE-04).
+
+### Changed
+
+- Release workflow now writes evidence-based release notes (test suite, CI matrix, archive
+  smoke results, SHA-256 of both archives, FAKTA vs SIMULASI labels) — verifier finding OPE-02.
+- Removed duplicate `gh pr merge` fallback in `auto-merge.yml` (OPE-05).
+
 ## [0.1.0] - 2027-01-01
 
 ### Added

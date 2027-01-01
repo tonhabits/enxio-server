@@ -21,7 +21,7 @@ USAGE:
   enxio selfcheck
   enxio spec validate <file>
   enxio spec show <file>
-  enxio capsule plan <file> [--check <host>]
+  enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
   enxio router plan <manifest>
@@ -214,7 +214,7 @@ fn cmd_capsule(args: &[String]) -> i32 {
         return 2;
     }
     let sub = args[0].as_str();
-    let pos = positionals(&args[1..], &["--check", "--root"]);
+    let pos = positionals(&args[1..], &["--check", "--check-port", "--root"]);
     let file = match pos.first() {
         Some(f) => f.clone(),
         None => {
@@ -255,6 +255,17 @@ fn cmd_capsule(args: &[String]) -> i32 {
             if let Some(host) = flag_value(&args[1..], "--check") {
                 let allowed = spec.network_allowed(&host);
                 println!("check {}: {}", host, if allowed { "ALLOW" } else { "DENY" });
+            }
+            if let Some(port_raw) = flag_value(&args[1..], "--check-port") {
+                let port: u16 = match port_raw.parse() {
+                    Ok(p) if p > 0 => p,
+                    _ => {
+                        eprintln!("error: invalid --check-port value {:?}", port_raw);
+                        return 2;
+                    }
+                };
+                let allowed = spec.port_allowed(port);
+                println!("check-port {}: {}", port, if allowed { "ALLOW" } else { "DENY" });
             }
             0
         }
@@ -717,6 +728,35 @@ mod tests {
     #[test]
     fn unknown_command_is_usage_error() {
         assert_eq!(run_cli(&["nope".to_string()]), 2);
+    }
+
+    #[test]
+    fn capsule_check_port_cli() {
+        let base = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/capsule.json");
+        let ok = run_cli(&[
+            "capsule".to_string(),
+            "plan".to_string(),
+            base.to_string(),
+            "--check-port".to_string(),
+            "443".to_string(),
+        ]);
+        assert_eq!(ok, 0);
+        let bad = run_cli(&[
+            "capsule".to_string(),
+            "plan".to_string(),
+            base.to_string(),
+            "--check-port".to_string(),
+            "notaport".to_string(),
+        ]);
+        assert_eq!(bad, 2);
+        let zero = run_cli(&[
+            "capsule".to_string(),
+            "plan".to_string(),
+            base.to_string(),
+            "--check-port".to_string(),
+            "0".to_string(),
+        ]);
+        assert_eq!(zero, 2);
     }
 
     #[test]
