@@ -65,7 +65,7 @@ impl Capacity {
         for (name, value) in dims {
             if value > TARGET_GB {
                 errors.push(format!(
-                    "{}={} GB exceeds the {} TB vision target cap ({} GB)",
+                    "{}={} GB exceeds the {} TB vision target cap ({} GB) (hint: lower the value or split capacity across fleet specs)",
                     name, value, TARGET_TB, TARGET_GB
                 ));
             }
@@ -129,10 +129,10 @@ impl OsProfile {
         } else if let Some(rest) = lower.strip_prefix("custom:") {
             let name = rest.trim();
             if name.is_empty() {
-                Err("custom OS profile requires a name after 'custom:'".to_string())
+                Err("custom OS profile requires a name after 'custom:' (hint: e.g. custom:haiku)".to_string())
             } else if !is_slug(name) {
                 Err(format!(
-                    "custom OS profile name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
+                    "custom OS profile name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.') (hint: e.g. custom:haiku)",
                     name
                 ))
             } else {
@@ -140,7 +140,7 @@ impl OsProfile {
             }
         } else {
             Err(format!(
-                "unknown OS profile {:?} (expected linux, macos, windows, or custom:<name>)",
+                "unknown OS profile {:?} (expected linux, macos, windows, or custom:<name>) (hint: use linux, macos, windows, or custom:<slug>)",
                 s
             ))
         }
@@ -169,24 +169,27 @@ impl PortSpec {
         let name = v
             .get("name")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| "port missing name".to_string())?
+            .ok_or_else(|| "port missing name (hint: give each port a lowercase slug name)".to_string())?
             .to_string();
         let mode = v
             .get("mode")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| format!("port {} missing mode", name))?
+            .ok_or_else(|| format!("port {} missing mode (hint: use ingress or egress)", name))?
             .to_string();
         let port_raw = v
             .get("port")
             .and_then(|x| x.as_u64())
-            .ok_or_else(|| format!("port {} missing integer port", name))?;
+            .ok_or_else(|| format!("port {} missing integer port (hint: use a number 1..=65535)", name))?;
         if port_raw == 0 || port_raw > 65535 {
-            return Err(format!("port {} out of range 1..=65535: {}", name, port_raw));
+            return Err(format!(
+                "port {} out of range 1..=65535: {} (hint: use a port between 1 and 65535)",
+                name, port_raw
+            ));
         }
         let protocol = v
             .get("protocol")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| format!("port {} missing protocol", name))?
+            .ok_or_else(|| format!("port {} missing protocol (hint: use tcp or udp)", name))?
             .to_string();
         Ok(PortSpec {
             name,
@@ -208,22 +211,22 @@ impl PortSpec {
     pub fn validate(&self) -> Vec<String> {
         let mut errors = Vec::new();
         if self.name.trim().is_empty() {
-            errors.push("port name must not be empty".to_string());
+            errors.push("port name must not be empty (hint: use a slug like \"web-ingress\")".to_string());
         } else if !is_slug(&self.name) {
             errors.push(format!(
-                "port name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
+                "port name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.') (hint: try \"web-ingress\")",
                 self.name
             ));
         }
         if self.mode != "ingress" && self.mode != "egress" {
             errors.push(format!(
-                "port {} has invalid mode {:?} (expected ingress or egress)",
+                "port {} has invalid mode {:?} (expected ingress or egress) (hint: use ingress for inbound or egress for outbound)",
                 self.name, self.mode
             ));
         }
         if self.protocol != "tcp" && self.protocol != "udp" {
             errors.push(format!(
-                "port {} has invalid protocol {:?} (expected tcp or udp)",
+                "port {} has invalid protocol {:?} (expected tcp or udp) (hint: use tcp or udp)",
                 self.name, self.protocol
             ));
         }
@@ -245,16 +248,16 @@ impl VpsSpec {
         let name = v
             .get("name")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| "spec missing name".to_string())?
+            .ok_or_else(|| "spec missing name (hint: add a lowercase slug name like \"edge-sg\")".to_string())?
             .to_string();
         let capacity_v = v
             .get("capacity")
-            .ok_or_else(|| "spec missing capacity".to_string())?;
+            .ok_or_else(|| "spec missing capacity (hint: add capacity with disk_gb/ram_gb/vram_gb/nvme_gb)".to_string())?;
         let capacity = Capacity::from_json(capacity_v)?;
         let os_str = v
             .get("os")
             .and_then(|x| x.as_str())
-            .ok_or_else(|| "spec missing os".to_string())?;
+            .ok_or_else(|| "spec missing os (hint: use linux, macos, windows, or custom:<slug>)".to_string())?;
         let os = OsProfile::from_str(os_str)?;
         let mut ports = Vec::new();
         if let Some(arr) = v.get("ports").and_then(|x| x.as_arr()) {
@@ -262,18 +265,18 @@ impl VpsSpec {
                 ports.push(PortSpec::from_json(item)?);
             }
         } else if v.get("ports").is_some() {
-            return Err("spec ports must be an array".to_string());
+            return Err("spec ports must be an array (hint: use [{\"name\":...,\"mode\":...}])".to_string());
         }
         let mut labels = BTreeMap::new();
         if let Some(map) = v.get("labels").and_then(|x| x.as_obj()) {
             for (k, val) in map {
                 let s = val
                     .as_str()
-                    .ok_or_else(|| format!("label {} must be a string", k))?;
+                    .ok_or_else(|| format!("label {} must be a string (hint: quote the label value)", k))?;
                 labels.insert(k.clone(), s.to_string());
             }
         } else if v.get("labels").is_some() && !v.get("labels").unwrap().is_null() {
-            return Err("spec labels must be an object".to_string());
+            return Err("spec labels must be an object (hint: use {\"key\":\"value\"})".to_string());
         }
         Ok(VpsSpec {
             name,
@@ -305,7 +308,7 @@ impl VpsSpec {
             errors.push("spec name must not be empty".to_string());
         } else if !is_slug(&self.name) {
             errors.push(format!(
-                "spec name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
+                "spec name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.') (hint: try \"edge-sg\")",
                 self.name
             ));
         }
@@ -315,7 +318,7 @@ impl VpsSpec {
             && self.capacity.vram_gb == 0
             && self.capacity.nvme_gb == 0
         {
-            errors.push("spec capacity must set at least one dimension > 0".to_string());
+            errors.push("spec capacity must set at least one dimension > 0 (hint: set disk_gb, ram_gb, vram_gb, or nvme_gb above 0)".to_string());
         }
         let mut seen: BTreeMap<String, String> = BTreeMap::new();
         let mut endpoints: BTreeMap<String, String> = BTreeMap::new();
@@ -323,14 +326,14 @@ impl VpsSpec {
             errors.extend(p.validate());
             if let Some(prev) = seen.insert(p.name.clone(), p.mode.clone()) {
                 errors.push(format!(
-                    "duplicate port name {:?} ({} vs {})",
+                    "duplicate port name {:?} ({} vs {}) (hint: give each port a unique name)",
                     p.name, prev, p.mode
                 ));
             }
             let key = format!("{}/{}/{}", p.mode, p.protocol, p.port);
             if let Some(prev) = endpoints.insert(key.clone(), p.name.clone()) {
                 errors.push(format!(
-                    "port conflict: {:?} and {:?} both use {}",
+                    "port conflict: {:?} and {:?} both use {} (hint: change mode, protocol, or port number)",
                     prev, p.name, key
                 ));
             }
@@ -338,16 +341,16 @@ impl VpsSpec {
         for (k, v) in &self.labels {
             if !is_slug(k) {
                 errors.push(format!(
-                    "label key {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
+                    "label key {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.') (hint: try \"region\")",
                     k
                 ));
             }
             if v.trim().is_empty() {
-                errors.push(format!("label {} must not have an empty value", k));
+                errors.push(format!("label {} must not have an empty value (hint: set a non-empty value)", k));
             }
             if v.len() > 128 || v.chars().any(|c| c.is_control()) {
                 errors.push(format!(
-                    "label {} value must be <= 128 chars without control characters",
+                    "label {} value must be <= 128 chars without control characters (hint: shorten the value)",
                     k
                 ));
             }
@@ -598,7 +601,7 @@ pub fn diff_specs(a: &VpsSpec, b: &VpsSpec) -> SpecDiff {
 pub fn parse_specs(v: &Value) -> Result<Vec<VpsSpec>, String> {
     if let Some(arr) = v.get("specs").and_then(|x| x.as_arr()) {
         if arr.is_empty() {
-            return Err("fleet manifest has an empty specs array".to_string());
+            return Err("fleet manifest has an empty specs array (hint: add at least one spec object)".to_string());
         }
         let mut specs = Vec::new();
         for item in arr {
@@ -772,6 +775,7 @@ mod tests {
         let errs = s.validate();
         assert_eq!(errs.len(), 1);
         assert!(errs[0].contains("ram_gb"));
+        assert!(errs[0].contains("hint:"));
         assert_eq!(s.capacity.quota().ram_gb, TARGET_GB);
     }
 
@@ -801,6 +805,7 @@ mod tests {
         assert!(errs.iter().any(|e| e.contains("duplicate port name")));
         assert!(errs.iter().any(|e| e.contains("invalid mode")));
         assert!(errs.iter().any(|e| e.contains("invalid protocol")));
+        assert!(errs.iter().all(|e| e.contains("hint:")));
     }
 
     #[test]

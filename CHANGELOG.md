@@ -3,6 +3,27 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.7.3] - 2027-01-02
+
+### Added
+
+- Per-subcommand help (Q18): `enxio <spec|capsule|router|trace|daemon|vm|bench> --help`
+  and `enxio help <cmd>` print dedicated usage with subcommands, flags, and examples;
+  unknown help topics exit 2 with a clear message.
+- Actionable error hints (Q17): validation errors across `enxio-core` (capacity cap,
+  slugs, zero capacity, port conflicts, labels, OS profiles, JSON shapes), `enxio-router`
+  (consent, node id/host/auth_ref/status, duplicate ids) and `enxio-capsule` (id,
+  allowlist wildcard/whitespace, resource bounds) now end with `(hint: ...)` telling the
+  user how to fix the value; CLI read/parse errors suggest checking the path and that
+  JSON must be integer-only.
+- Tests: CLI subcommand help matrix + unknown topic; validation tests assert every
+  reported error carries a hint. `verify.sh` and `smoke-release.sh` cover help output
+  and hint presence.
+
+### Changed
+
+- Workspace version bumped to 0.7.3; QUALITY Q17 and Q18 DONE.
+
 ## [0.7.2] - 2027-01-02
 
 ### Added

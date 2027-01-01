@@ -24,8 +24,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q14 | Dokumentasi visual: animasi + screenshot + klip | DONE | `docs/assets/` (GIF 91 KB, SVG, 2 PNG, WebM+MP4); OPE-07 CLOSED |
 | Q15 | Riset domain nyata (pemakaian/kompetitor/standar) → keputusan fitur | DONE (berkala) | `docs/INSIGHTS-VPS.md`; diperbarui tiap siklus |
 | Q16 | Arsip rilis byte-identik antar OS (tanpa CRLF) + checksum Windows terverifikasi | DONE | `.gitattributes` `* text=auto eol=lf` + binary markers; smoke Windows memverifikasi tiap entri `SHA256SUMS.txt` via `Get-FileHash` (v0.3.2) |
-| Q17 | Pesan error menyebut field/konteks + tindakan perbaikan | PARTIAL | Validator menyebut field (`capacity.ram_gb`, `port.web`); tambahkan hint perbaikan & lokasi file/baris di v0.4.x |
-| Q18 | `--help`/usage lengkap untuk semua subcommand | PARTIAL | Root usage lengkap; tambahkan help per subcommand (`enxio spec --help`, dst.) di v0.4.x |
+| Q17 | Pesan error menyebut field/konteks + tindakan perbaikan | DONE | v0.4.x field/konteks; v0.7.3 semua error validasi core/router/capsule berakhiran `(hint: ...)` langkah perbaikan konkret; error baca/parse CLI menyebut cek path + JSON integer-only; tes assert hint di setiap error |
+| Q18 | `--help`/usage lengkap untuk semua subcommand | DONE | v0.7.3: `enxio <spec|capsule|router|trace|daemon|vm|bench> --help` + `enxio help <cmd>` dengan subcommand, flag, contoh; topik asing exit 2; verify.sh + smoke arsip cek output help |
 | Q19 | Kinerja armada besar (100+ spec/node) tetap instan & deterministik | DONE | v0.7.2: `enxio bench [--count N] [--json]` (generator `bench_specs` + `bench_inventory`, 120 spec + 120 node, dua kali run dibandingkan), `scripts/bench.sh` di CI Linux (assert hash sama + `elapsed_ms` ≤ 3000), `verify.sh` + smoke arsip |
 | Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | DONE | v0.6.0: `spec show/diff/quota --json`; v0.7.0: `enxio trace export [--json]` (JSON kanonik + `export_hash` + `valid`) dan `enxio trace append --kind --payload` (tolak chain tamper, tulis atomik) |
 
@@ -71,6 +71,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.7.0 | Q20 DONE (`trace export --json`, `trace append`), export_hash deterministik | unit test core + CLI + verify.sh + smoke arsip |
 | v0.7.1 | OPE-21: `trace export --json` exit 1 saat chain invalid (konsisten dengan mode human) | unit test CLI + smoke arsip |
 | v0.7.2 | Q19 DONE: benchmark deterministik 120 spec + 120 node (`enxio bench`, `scripts/bench.sh` di CI) | unit test core/router/CLI + bench.sh + smoke arsip |
+| v0.7.3 | Q17 DONE (hint actionable di semua error validasi + CLI read/parse), Q18 DONE (help per subcommand + `enxio help <cmd>`) | unit test + verify.sh + smoke arsip |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)

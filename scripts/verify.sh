@@ -64,6 +64,18 @@ if "$ENXIO" spec validate "$TMP/bad-spec.json" > "$TMP/bad-spec-out.txt" 2>&1; t
 fi
 grep -q "port conflict" "$TMP/bad-spec-out.txt"
 grep -q "label key" "$TMP/bad-spec-out.txt"
+grep -q "(hint:" "$TMP/bad-spec-out.txt"
+
+echo "== per-subcommand help (Q18) =="
+for cmd in spec capsule router trace daemon vm bench; do
+  "$ENXIO" "$cmd" --help > "$TMP/help-$cmd.txt"
+  grep -q "^usage: enxio $cmd" "$TMP/help-$cmd.txt"
+  "$ENXIO" help "$cmd" > "$TMP/help2-$cmd.txt"
+  diff -u "$TMP/help-$cmd.txt" "$TMP/help2-$cmd.txt"
+done
+if "$ENXIO" help bogus >/dev/null 2>&1; then
+  echo "unknown help topic must be rejected" >&2; exit 1
+fi
 
 echo "== exodus router =="
 "$ENXIO" router verify examples/router-inventory.json

@@ -138,8 +138,10 @@ Zero external crate dependencies: the workspace builds offline with the Rust sta
 ```bash
 cargo build --workspace
 
-# Deterministic self-check
+# Deterministic self-check + per-subcommand help
 target/debug/enxio selfcheck
+target/debug/enxio spec --help
+target/debug/enxio help router
 
 # Engineered VPS spec (Vision 2)
 target/debug/enxio spec validate examples/spec-100tb.json
