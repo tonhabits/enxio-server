@@ -18,6 +18,31 @@ The project follows **CSTLR-CPM**: deterministic core, zero LLM, SHA-256 proof t
 cross-source verification, and explicit FAKTA vs SIMULASI labels. Credentials and audit
 trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs, or the repo.
 
+## Visual tour
+
+![ENXIO-SERVER two visions architecture animation](docs/assets/visions-architecture.gif)
+
+*Animated architecture of both visions and the deterministic core. Animated SVG version:
+[docs/assets/visions-architecture.svg](docs/assets/visions-architecture.svg).*
+
+![ENXIO-SERVER CLI — selfcheck, spec diff, fleet quota, capsule policy](docs/assets/screenshot-cli.png)
+
+*CLI screenshot rendered from real `v0.3.0` release archive output: `selfcheck`, `spec diff`,
+`spec quota`, `capsule plan --check/--check-port`.*
+
+![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
+
+*`enxio-app --once` terminal dashboard reading daemon heartbeat and audit trace.*
+
+### Short CLI demo (WebM / MP4)
+
+[![CLI demo preview](docs/assets/cli-demo-poster.png)](docs/assets/cli-demo.webm)
+
+[Play WebM clip](docs/assets/cli-demo.webm) · [Play MP4 clip](docs/assets/cli-demo.mp4) — ~10 s
+walkthrough: `selfcheck` → `spec diff` → `spec quota` → `capsule plan` → `router plan` →
+`enxio-serverd` ticks → `enxio-app --once`. All outputs are deterministic and captured from the
+`v0.3.0` release archive; the app is a terminal dashboard (no GUI claimed).
+
 ## Hard boundaries (non-negotiable)
 
 - Only servers **owned by the operator** or with **explicit opt-in** may appear in an inventory.

@@ -37,6 +37,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 
 ## Sprint 4 — Secondary
 
+- [DONE v0.3.1] README visual documentation: animated architecture GIF/SVG, CLI/dashboard
+  screenshots, short WebM/MP4 CLI demo in `docs/assets/` (included in release archives).
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
