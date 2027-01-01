@@ -52,6 +52,7 @@ target/debug/enxio selfcheck
 target/debug/enxio spec validate examples/spec-100tb.json
 target/debug/enxio spec show examples/spec-100tb.json
 target/debug/enxio spec diff examples/spec-100tb.json examples/spec-small.json
+target/debug/enxio spec quota examples/fleet-specs.json
 
 # Exodus Router inventory (Vision 1)
 target/debug/enxio router verify examples/router-inventory.json

@@ -1,0 +1,23 @@
+{
+  "name": "edge-fleet",
+  "specs": [
+    {
+      "name": "edge-sg",
+      "capacity": { "disk_gb": 80, "ram_gb": 4, "vram_gb": 0, "nvme_gb": 40 },
+      "os": "linux",
+      "ports": [
+        { "name": "web-ingress", "mode": "ingress", "port": 443, "protocol": "tcp" }
+      ],
+      "labels": { "region": "asia", "reality": "simulation" }
+    },
+    {
+      "name": "edge-eu",
+      "capacity": { "disk_gb": 160, "ram_gb": 8, "vram_gb": 0, "nvme_gb": 80 },
+      "os": "linux",
+      "ports": [
+        { "name": "api-egress", "mode": "egress", "port": 8443, "protocol": "tcp" }
+      ],
+      "labels": { "region": "europe", "reality": "simulation" }
+    }
+  ]
+}

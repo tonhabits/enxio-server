@@ -41,6 +41,13 @@ grep -q "changes: 0" "$TMP/spec-diff-same.txt"
 diff -u "$TMP/spec-diff-1.txt" "$TMP/spec-diff-2.txt"
 grep -qE "changes: [1-9]" "$TMP/spec-diff-1.txt"
 grep -q "diff_hash: " "$TMP/spec-diff-1.txt"
+"$ENXIO" spec quota examples/fleet-specs.json > "$TMP/quota1.txt"
+"$ENXIO" spec quota examples/fleet-specs.json > "$TMP/quota2.txt"
+diff -u "$TMP/quota1.txt" "$TMP/quota2.txt"
+grep -q "specs: 2" "$TMP/quota1.txt"
+grep -q "raw: disk=240 GB ram=12 GB vram=0 GB nvme=120 GB" "$TMP/quota1.txt"
+grep -q "over_target: false" "$TMP/quota1.txt"
+"$ENXIO" spec quota examples/spec-100tb.json examples/spec-100tb.json | grep -q "over_target: true"
 
 echo "== exodus router =="
 "$ENXIO" router verify examples/router-inventory.json

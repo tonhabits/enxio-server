@@ -3,7 +3,9 @@
 use enxio_capsule::{append_audit, materialize, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
-use enxio_core::spec::{diff_specs, Capacity, OsProfile, PortSpec, VpsSpec, TARGET_GB};
+use enxio_core::spec::{
+    diff_specs, fleet_quota, parse_specs, Capacity, OsProfile, PortSpec, VpsSpec, TARGET_GB,
+};
 use enxio_core::trace::ProofTrace;
 use enxio_core::VERSION;
 use enxio_router::{Inventory, RouterOp};
@@ -22,6 +24,7 @@ USAGE:
   enxio spec validate <file>
   enxio spec show <file>
   enxio spec diff <from> <to>
+  enxio spec quota <file> [<file> ...]
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
@@ -150,11 +153,48 @@ fn cmd_selfcheck() -> i32 {
 
 fn cmd_spec(args: &[String]) -> i32 {
     if args.is_empty() {
-        eprintln!("usage: enxio spec <validate|show|diff> <file>");
+        eprintln!("usage: enxio spec <validate|show|diff|quota> <file>");
         return 2;
     }
     let sub = args[0].as_str();
     let pos = positionals(&args[1..], &[]);
+    if sub == "quota" {
+        if pos.is_empty() {
+            eprintln!("error: spec quota requires at least one spec or fleet file");
+            return 2;
+        }
+        let mut specs: Vec<VpsSpec> = Vec::new();
+        for path in &pos {
+            let value = match read_json(path) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    return 1;
+                }
+            };
+            match parse_specs(&value) {
+                Ok(mut parsed) => {
+                    let mut errors = Vec::new();
+                    for s in &parsed {
+                        errors.extend(s.validate().into_iter().map(|e| format!("{}: {}", path, e)));
+                    }
+                    if !errors.is_empty() {
+                        for e in &errors {
+                            eprintln!("ERROR: {}", e);
+                        }
+                        return 1;
+                    }
+                    specs.append(&mut parsed);
+                }
+                Err(e) => {
+                    eprintln!("error: {}: {}", path, e);
+                    return 1;
+                }
+            }
+        }
+        print!("{}", fleet_quota(&specs).render());
+        return 0;
+    }
     if sub == "diff" {
         if pos.len() < 2 {
             eprintln!("error: spec diff requires <from> <to>");
@@ -789,6 +829,29 @@ mod tests {
         );
         assert_eq!(
             run_cli(&["spec".to_string(), "diff".to_string(), a.to_string()]),
+            2
+        );
+    }
+
+    #[test]
+    fn spec_quota_cli() {
+        let fleet = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/fleet-specs.json");
+        let single = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        assert_eq!(
+            run_cli(&["spec".to_string(), "quota".to_string(), fleet.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "quota".to_string(),
+                single.to_string(),
+                fleet.to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["spec".to_string(), "quota".to_string()]),
             2
         );
     }
