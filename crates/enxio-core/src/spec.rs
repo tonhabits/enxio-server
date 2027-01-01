@@ -620,7 +620,7 @@ pub fn bench_specs(count: usize) -> Vec<VpsSpec> {
     for i in 0..count {
         let iu = i as u64;
         let capacity = Capacity::new(
-            10 + (iu * 37) % 900,
+            500 + (iu * 137) % 900,
             2 + (iu * 7) % 62,
             (iu * 3) % 48,
             5 + (iu * 11) % 400,
