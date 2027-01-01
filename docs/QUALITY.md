@@ -16,7 +16,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q6 | App desktop sejati: dobel-klik jalan, tanpa jendela konsol, error jelas di log/dialog | DONE | v0.4.0: GUI native Linux X11 + Windows Win32, `#![windows_subsystem = "windows"]`, log `~/.enxio/logs/enxio-app.log`, dialog error Windows, `.desktop` (`Terminal=false`) + `install-desktop.sh`; smoke `xvfb-run` + Windows CI (`gui window created`) |
 | Q7 | Version manager/launcher: pilih, switch, reinstall versi; data user aman | DONE | v0.5.0: `enxio vm list/install/use/reinstall/remove/current/data` + bin `enxio-launcher` (`launch app|cli|daemon`), store `~/.enxio/versions/`, data `~/.enxio/data/` tidak disentuh (tes + verify + smoke arsip); remove versi aktif ditolak |
 | Q8 | Ikon aplikasi menarik: jendela + `.ico`/`.png`, dipakai di app/README/arsip | DONE | v0.4.0: `assets/icons/enxio.ico` + 5 ukuran PNG, embed RGBA/DIB ke binary, `_NET_WM_ICON` (X11), `WM_SETICON` (Win32), tampil di README, ikut arsip + checksum |
-| Q9 | Aksesibilitas: kontras tinggi, keyboard penuh, target sentuh besar, tanpa motion wajib | PARTIAL | v0.4.0: keyboard `R`/`Q`/`Esc`, palet kontras tinggi (teks terang di latar gelap), font GUI besar, tanpa animasi wajib; belum ada tema terang / skala font / navigasi Tab |
+| Q9 | Aksesibilitas: kontras tinggi, keyboard penuh, target sentuh besar, tanpa motion wajib | DONE | v0.4.0 keyboard `R`/`Q`/`Esc` + palet kontras tinggi; v0.6.1: tema gelap/terang (`T`), skala teks small/normal/large (`+`/`-`), navigasi view `Tab` (overview/help), prefs tersimpan `~/.enxio/ui.json`, flag `--theme/--font-scale/--page`, smoke light+large+help di Xvfb |
 | Q10 | Aplikasi ringan & cepat (tanpa dependensi eksternal rapuh) | DONE | 0 crate eksternal; binary rilis ~0.4–0.6 MB; perintah < 50 ms |
 | Q11 | Offline / tanpa jaringan & tanpa telemetri | DONE | 0 `std::net`; verifikator grep jaringan/exec/unsafe = 0 (sebelum GUI) |
 | Q12 | Higiene rilis: arsip Linux+Windows, checksum, smoke arsip, release notes bukti | DONE | release workflow + `scripts/smoke-release.sh`; verifikator harness 11/11 PASS |
@@ -65,7 +65,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.4.0 | Q6 + Q8 (desktop GUI native tanpa konsol, ikon aplikasi, `.desktop`), Q9 partial (keyboard + kontras) | smoke GUI `xvfb-run` + Windows CI, ikon di arsip/README |
 | v0.5.0 | Q7 (version manager/launcher + data aman), screenshot GUI nyata di README | tes `enxio vm` + CLI, smoke arsip install via `enxio vm`, `screenshot-gui.png` |
 | v0.6.0 | Validasi spec lanjutan (konflik port, slug label/nama/OS, kapasitas nol), Q20 partial (`spec --json`) | tes + verify.sh (spec invalid ditolak dengan pesan jelas) |
-| v0.6.x (rencana) | Q9 lanjutan (tema terang/skala font/navigasi Tab), Q19 benchmark armada besar, `trace export/append` | tes + benchmark + screenshot |
+| v0.6.1 | Q9 (tema terang/gelap, skala font, view help via Tab, prefs), OPE-19 pesan slug 64 char | unit test + smoke Xvfb light/large/help |
+| v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
 

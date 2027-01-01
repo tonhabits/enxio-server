@@ -158,6 +158,9 @@ if command -v xvfb-run >/dev/null 2>&1; then
   GUI_OUT="$(xvfb-run -a "$APP" --gui --gui-exit-after-ms 2000 --state-dir "$TMP/state")"
   echo "$GUI_OUT"
   echo "$GUI_OUT" | grep -q "gui window created"
+  GUI_LIGHT="$(xvfb-run -a "$APP" --gui --theme light --font-scale 2 --page help --gui-exit-after-ms 1500 --state-dir "$TMP/state")"
+  echo "$GUI_LIGHT"
+  echo "$GUI_LIGHT" | grep -q "theme=light font_scale=2 page=help"
 else
   echo "xvfb-run not available; skipping GUI smoke"
 fi
