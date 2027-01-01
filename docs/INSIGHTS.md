@@ -22,6 +22,13 @@ Updated incrementally; each entry names its evidence class (FAKTA / SIMULASI / H
 - **Credentials must never travel with manifests (FAKTA, security principle).** The `vault:`
   reference format turns "don't leak secrets" into a validator rule, which is testable.
 
+## 2027-01-01 — Domain research moved to `docs/INSIGHTS-VPS.md`
+
+Real-world research for Exodus Router and Engineered VPS (fleet inventory tools, config drift,
+declarative IaC standards, desktop/version-manager expectations) now lives in
+[`docs/INSIGHTS-VPS.md`](INSIGHTS-VPS.md) with linked sources and product decisions. Quality
+checklist: [`docs/QUALITY.md`](QUALITY.md).
+
 ## Next signals to watch
 
 - Which OS profiles operators actually request (Linux dominates; Windows/macOS niche).

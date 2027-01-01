@@ -3,6 +3,27 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.3.2] - 2027-01-01
+
+### Added
+
+- `docs/QUALITY.md`: core experience quality checklist (Q1–Q16) per owner directive
+  2027-01-01 15:38 UTC, with status/evidence and open items for the desktop app, version
+  manager, icons, accessibility, and CRLF-free archives.
+- `docs/INSIGHTS-VPS.md`: real-world domain research with linked public sources (VPS fleet
+  inventory tools, config drift/visibility pain points, declarative vs imperative IaC) and
+  product decisions; README links added.
+- `.gitattributes` enforcing LF line endings for text files (and binary marking for
+  PNG/GIF/ICO/WebM/MP4) so Linux and Windows archives are byte-identical (OPE-08).
+- Windows release smoke now verifies every `SHA256SUMS.txt` entry with `Get-FileHash`.
+
+### Changed
+
+- Refreshed README screenshots and CLI demo clip from real `v0.3.1` archive outputs (aligned
+  `enxio-app` header) — OPE-13.
+- `scripts/verify.sh` checks quality/domain docs, `.gitattributes`, and LF README.
+- Workspace version bumped to 0.3.2.
+
 ## [0.3.1] - 2027-01-01
 
 ### Added
