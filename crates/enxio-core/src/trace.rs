@@ -147,6 +147,26 @@ impl ProofTrace {
         out
     }
 
+    pub fn to_json(&self) -> Value {
+        let records: Vec<Value> = self.records.iter().map(|r| r.to_json()).collect();
+        let body = Value::obj(vec![
+            ("head", Value::Str(self.head())),
+            ("records", Value::Arr(records)),
+            ("records_count", Value::Int(self.records.len() as i64)),
+        ]);
+        let export_hash = sha256_hex(json::stringify(&body).as_bytes());
+        let mut pairs = match body {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("export_hash".to_string(), Value::Str(export_hash)));
+        pairs.push((
+            "valid".to_string(),
+            Value::Bool(self.verify().is_ok()),
+        ));
+        Value::Obj(pairs.into_iter().collect())
+    }
+
     pub fn from_text(text: &str) -> Result<Self, String> {
         let mut records = Vec::new();
         for (idx, line) in text.lines().enumerate() {
@@ -200,6 +220,25 @@ mod tests {
         assert_eq!(parsed, t);
         assert!(parsed.verify().is_ok());
         assert_eq!(parsed.to_text(), text);
+    }
+
+    #[test]
+    fn export_json_is_deterministic() {
+        let mut t = ProofTrace::new();
+        t.append("init", "hello");
+        t.append("tick", r#"{"n":1}"#);
+        let a = json::stringify(&t.to_json());
+        let b = json::stringify(&t.to_json());
+        assert_eq!(a, b);
+        let v = json::parse(&a).unwrap();
+        assert_eq!(v.get("records_count").unwrap().as_u64(), Some(2));
+        assert_eq!(v.get("head").unwrap().as_str(), Some(t.head().as_str()));
+        assert!(matches!(v.get("valid"), Some(Value::Bool(true))));
+        assert_eq!(v.get("export_hash").unwrap().as_str().unwrap().len(), 64);
+        let mut bad = t.clone();
+        bad.records[0].payload = "tampered".to_string();
+        let bv = bad.to_json();
+        assert!(matches!(bv.get("valid"), Some(Value::Bool(false))));
     }
 
     #[test]

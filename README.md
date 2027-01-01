@@ -156,6 +156,11 @@ target/debug/enxio router plan examples/router-inventory.json
 target/debug/enxio capsule plan examples/capsule.json --check api.example.com
 target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-caps
 
+# Proof trace (CSTLR-CPM): verify, export for PR review, append
+target/debug/enxio trace export /tmp/enxio-state/daemon.trace --json
+target/debug/enxio trace append /tmp/review.trace --kind review --payload 'pr=1'
+target/debug/enxio trace verify /tmp/review.trace
+
 # Daemon + dashboard
 target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 0
 target/debug/enxio daemon status --state-dir /tmp/enxio-state
