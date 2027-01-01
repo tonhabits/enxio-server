@@ -3,6 +3,28 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.6.1] - 2027-01-01
+
+### Added
+
+- GUI accessibility (Q9, owner standard): dark/light theme toggle (`T`), text size
+  small/normal/large (`+`/`-`), second view `help` switched with `Tab` (keys, vision
+  summaries, tools, log/prefs paths). Preferences persist in `~/.enxio/ui.json`.
+  Implemented on both Linux X11 (multiple X fonts + dual palettes) and Windows Win32
+  (font recreation + dual brushes), with high-contrast light palette.
+- CLI flags `--theme dark|light`, `--font-scale 0|1|2`, `--page overview|help` for
+  deterministic screenshots/smoke tests; `verify.sh` and `smoke-release.sh` smoke the
+  light + large + help combination under Xvfb.
+- GUI window title/banner line now reports `theme=... font_scale=... page=...` for smoke
+  assertions.
+
+### Changed
+
+- Slug validation errors now mention the 64-character limit (OPE-19).
+- Tests for theme/font/page helpers, prefs persistence, help/overview page lines, and
+  invalid `--theme`/`--font-scale`/`--page` arguments.
+- Workspace version bumped to 0.6.1; README keys section and QUALITY (Q9 DONE) updated.
+
 ## [0.6.0] - 2027-01-01
 
 ### Added

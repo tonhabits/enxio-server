@@ -48,9 +48,13 @@ window behind it:
   and icons for your user with `scripts/install-desktop.sh` (creates
   `~/.local/share/applications/enxio-app.desktop` + hicolor icons + `~/.local/bin` binaries).
   Errors are logged to `~/.enxio/logs/enxio-app.log` and printed to stderr.
-- **Keys:** `R` refresh, `Q` / `Esc` quit; the dashboard auto-refreshes every 2 s and shows
-  daemon heartbeat, audit trace status, and both vision summaries.
+- **Keys:** `Tab` switch view (overview / help), `T` toggle dark/light theme, `+` / `-`
+  change text size (small/normal/large), `R` refresh, `Q` / `Esc` quit. Theme and text size
+  are saved to `~/.enxio/ui.json`. The dashboard auto-refreshes every 2 s and shows daemon
+  heartbeat, audit trace status, and both vision summaries; the help view lists keys,
+  vision summaries, tools, and log/prefs paths.
 - **Modes:** `enxio-app` (GUI when a display is available), `--gui`,
+  `--theme dark|light`, `--font-scale 0|1|2`, `--page overview|help`,
   `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame), `--tui`
   (interactive terminal), `--version`, `--help`.
 - **Icons:** `assets/icons/` — `enxio.ico` (16–256 px), `enxio-{32,64,128,256,512}.png`.

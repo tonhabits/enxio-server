@@ -1,6 +1,8 @@
 //! Native X11 desktop window for enxio-app (zero external crates, links libX11).
 
-use super::{dashboard_lines, log_line};
+use super::{
+    cycle_font_scale, log_line, next_page, next_theme, page_lines, save_prefs, GuiOptions, UiPrefs,
+};
 use crate::icon_rgba::{ICON_H, ICON_RGBA, ICON_W};
 use enxio_core::VERSION;
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_ushort, c_void, CString};
@@ -106,15 +108,6 @@ extern "C" {
         text: *const c_char,
         len: c_int,
     ) -> c_int;
-    fn XDrawLine(
-        dpy: *mut c_void,
-        drawable: c_ulong,
-        gc: *mut c_void,
-        x1: c_int,
-        y1: c_int,
-        x2: c_int,
-        y2: c_int,
-    ) -> c_int;
     fn XFlush(dpy: *mut c_void) -> c_int;
     fn XPending(dpy: *mut c_void) -> c_int;
     fn XNextEvent(dpy: *mut c_void, event: *mut XEvent) -> c_int;
@@ -139,26 +132,82 @@ extern "C" {
 const WIN_W: u32 = 920;
 const WIN_H: u32 = 640;
 
+#[derive(Clone, Copy)]
+struct Colors {
+    bg: c_ulong,
+    bar: c_ulong,
+    fg: c_ulong,
+    dim: c_ulong,
+    green: c_ulong,
+    blue: c_ulong,
+    cyan: c_ulong,
+    yellow: c_ulong,
+    purple: c_ulong,
+    red: c_ulong,
+}
+
+struct Fonts {
+    loaded: Vec<(String, *mut XFontStruct, c_ulong)>,
+}
+
+impl Fonts {
+    unsafe fn load(dpy: *mut c_void) -> Fonts {
+        let mut loaded = Vec::new();
+        for name in ["6x13", "7x13", "8x13", "9x15", "10x20", "12x24", "fixed"] {
+            let c = CString::new(name).unwrap();
+            let p = XLoadQueryFont(dpy, c.as_ptr());
+            let fid = if p.is_null() { 0 } else { (*p).fid };
+            loaded.push((name.to_string(), p, fid));
+        }
+        Fonts { loaded }
+    }
+
+    fn pick(&self, name: &str) -> c_ulong {
+        for (n, _, fid) in &self.loaded {
+            if n == name && *fid != 0 {
+                return *fid;
+            }
+        }
+        for (n, _, fid) in &self.loaded {
+            if n == "fixed" && *fid != 0 {
+                return *fid;
+            }
+        }
+        0
+    }
+
+    unsafe fn free(&self, dpy: *mut c_void) {
+        for (_, p, _) in &self.loaded {
+            if !p.is_null() {
+                XFreeFont(dpy, *p);
+            }
+        }
+    }
+}
+
+fn font_names(scale: u32) -> (&'static str, &'static str, &'static str) {
+    match scale {
+        0 => ("10x20", "7x13", "6x13"),
+        1 => ("10x20", "9x15", "6x13"),
+        _ => ("12x24", "10x20", "8x13"),
+    }
+}
+
+fn line_step(scale: u32) -> c_int {
+    match scale {
+        0 => 26,
+        1 => 30,
+        _ => 34,
+    }
+}
+
 struct Ctx {
     dpy: *mut c_void,
     win: c_ulong,
     gc: *mut c_void,
-    font_title: *mut XFontStruct,
-    font_body: *mut XFontStruct,
-    font_small: *mut XFontStruct,
-    fid_title: c_ulong,
-    fid_body: c_ulong,
-    fid_small: c_ulong,
-    c_bg: c_ulong,
-    c_bar: c_ulong,
-    c_fg: c_ulong,
-    c_dim: c_ulong,
-    c_green: c_ulong,
-    c_blue: c_ulong,
-    c_cyan: c_ulong,
-    c_yellow: c_ulong,
-    c_purple: c_ulong,
-    c_red: c_ulong,
+    fonts: Fonts,
+    dark: Colors,
+    light: Colors,
 }
 
 unsafe fn alloc_color(dpy: *mut c_void, cmap: c_ulong, r: u8, g: u8, b: u8) -> c_ulong {
@@ -196,56 +245,77 @@ impl Ctx {
         );
     }
 
-    unsafe fn redraw(&self, lines: &[String]) {
-        self.fill(0, 0, WIN_W as c_uint, WIN_H as c_uint, self.c_bg);
-        self.fill(0, 0, WIN_W as c_uint, 88, self.c_bar);
-        self.fill(0, 88, WIN_W as c_uint, 2, self.c_blue);
-        self.text(28, 40, &format!("ENXIO-SERVER  v{}", VERSION), self.c_fg, self.fid_title);
+    unsafe fn redraw(&self, lines: &[String], theme: &str, scale: u32, page: &str) {
+        let c = if theme == "light" { self.light } else { self.dark };
+        let (ft, fb, fs) = font_names(scale);
+        let fid_title = self.fonts.pick(ft);
+        let fid_body = self.fonts.pick(fb);
+        let fid_small = self.fonts.pick(fs);
+        self.fill(0, 0, WIN_W as c_uint, WIN_H as c_uint, c.bg);
+        self.fill(0, 0, WIN_W as c_uint, 88, c.bar);
+        self.fill(0, 88, WIN_W as c_uint, 2, c.blue);
+        self.text(28, 40, &format!("ENXIO-SERVER  v{}", VERSION), c.fg, fid_title);
+        self.text(28, 70, "my vps, your vps, our vps(s)", c.dim, fid_small);
         self.text(
-            28,
+            560,
             70,
-            "my vps, your vps, our vps(s)  |  deterministic zero-LLM control plane",
-            self.c_dim,
-            self.fid_small,
+            &format!(
+                "view: {}  theme: {}  text: {}",
+                page,
+                theme,
+                match scale {
+                    0 => "small",
+                    1 => "normal",
+                    _ => "large",
+                }
+            ),
+            c.dim,
+            fid_small,
         );
         let mut y: c_int = 132;
+        let step = line_step(scale);
         for line in lines {
-            let color = if line.starts_with("vision 1") {
-                self.c_blue
-            } else if line.starts_with("vision 2") {
-                self.c_purple
+            let color = if line.starts_with("vision 1") || line.starts_with("V1") {
+                c.blue
+            } else if line.starts_with("vision 2") || line.starts_with("V2") {
+                c.purple
             } else if line.starts_with("audit") {
                 if line.contains("OK") {
-                    self.c_green
+                    c.green
                 } else {
-                    self.c_red
+                    c.red
                 }
             } else if line.starts_with("daemon") {
-                self.c_cyan
+                c.cyan
+            } else if line.starts_with("ENXIO-SERVER") || line.starts_with("Core") {
+                c.green
+            } else if line.starts_with("Keys") || line.starts_with("Tools") {
+                c.cyan
             } else if line.contains("SIMULATION") {
-                self.c_yellow
+                c.yellow
             } else {
-                self.c_fg
+                c.fg
             };
-            self.text(30, y, line, color, self.fid_body);
-            y += 30;
+            self.text(30, y, line, color, fid_body);
+            y += step;
         }
-        self.fill(0, WIN_H as c_int - 54, WIN_W as c_uint, 1, self.c_bar);
+        self.fill(0, WIN_H as c_int - 54, WIN_W as c_uint, 1, c.bar);
         self.text(
             28,
             WIN_H as c_int - 24,
-            "[R] Refresh   [Q] Quit   |   SHA-256 proof trace   |   FAKTA vs SIMULASI labeled",
-            self.c_dim,
-            self.fid_small,
+            "[Tab] View   [T] Theme   [+/-] Text   [R] Refresh   [Q] Quit",
+            c.dim,
+            fid_small,
         );
     }
 }
 
-pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
+pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
     let display = std::env::var("DISPLAY").unwrap_or_default();
     if display.trim().is_empty() {
         return Err("DISPLAY is not set (no X server); use --once or --tui for text mode".to_string());
     }
+    let (mut theme, mut font_scale, mut page) = opts.resolve();
     unsafe {
         let dpy = XOpenDisplay(ptr::null());
         if dpy.is_null() {
@@ -295,52 +365,53 @@ pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
 
         let gc = XCreateGC(dpy, win, 0, ptr::null_mut());
         let cmap = XDefaultColormap(dpy, screen);
-        let load_font = |name: &str| -> *mut XFontStruct {
-            let c = CString::new(name).unwrap();
-            let f = XLoadQueryFont(dpy, c.as_ptr());
-            if f.is_null() {
-                let fallback = CString::new("fixed").unwrap();
-                XLoadQueryFont(dpy, fallback.as_ptr())
-            } else {
-                f
-            }
+        let dark = Colors {
+            bg: alloc_color(dpy, cmap, 13, 17, 23),
+            bar: alloc_color(dpy, cmap, 22, 27, 34),
+            fg: alloc_color(dpy, cmap, 230, 237, 243),
+            dim: alloc_color(dpy, cmap, 139, 148, 158),
+            green: alloc_color(dpy, cmap, 126, 231, 135),
+            blue: alloc_color(dpy, cmap, 121, 192, 255),
+            cyan: alloc_color(dpy, cmap, 86, 212, 221),
+            yellow: alloc_color(dpy, cmap, 210, 153, 34),
+            purple: alloc_color(dpy, cmap, 188, 140, 255),
+            red: alloc_color(dpy, cmap, 248, 81, 73),
         };
-        let font_title = load_font("10x20");
-        let font_body = load_font("9x15");
-        let font_small = load_font("6x13");
-        let fid_title = if font_title.is_null() { 0 } else { (*font_title).fid };
-        let fid_body = if font_body.is_null() { 0 } else { (*font_body).fid };
-        let fid_small = if font_small.is_null() { 0 } else { (*font_small).fid };
-
+        let light = Colors {
+            bg: alloc_color(dpy, cmap, 245, 247, 250),
+            bar: alloc_color(dpy, cmap, 225, 230, 238),
+            fg: alloc_color(dpy, cmap, 27, 31, 36),
+            dim: alloc_color(dpy, cmap, 87, 96, 106),
+            green: alloc_color(dpy, cmap, 17, 122, 61),
+            blue: alloc_color(dpy, cmap, 9, 105, 218),
+            cyan: alloc_color(dpy, cmap, 8, 105, 120),
+            yellow: alloc_color(dpy, cmap, 154, 103, 0),
+            purple: alloc_color(dpy, cmap, 130, 80, 223),
+            red: alloc_color(dpy, cmap, 207, 34, 46),
+        };
+        let fonts = Fonts::load(dpy);
         let ctx = Ctx {
             dpy,
             win,
             gc,
-            font_title,
-            font_body,
-            font_small,
-            fid_title,
-            fid_body,
-            fid_small,
-            c_bg: alloc_color(dpy, cmap, 13, 17, 23),
-            c_bar: alloc_color(dpy, cmap, 22, 27, 34),
-            c_fg: alloc_color(dpy, cmap, 230, 237, 243),
-            c_dim: alloc_color(dpy, cmap, 139, 148, 158),
-            c_green: alloc_color(dpy, cmap, 126, 231, 135),
-            c_blue: alloc_color(dpy, cmap, 121, 192, 255),
-            c_cyan: alloc_color(dpy, cmap, 86, 212, 221),
-            c_yellow: alloc_color(dpy, cmap, 210, 153, 34),
-            c_purple: alloc_color(dpy, cmap, 188, 140, 255),
-            c_red: alloc_color(dpy, cmap, 248, 81, 73),
+            fonts,
+            dark,
+            light,
         };
 
         XMapWindow(dpy, win);
         XFlush(dpy);
-        let mut lines = dashboard_lines(state_dir);
-        ctx.redraw(&lines);
+        let mut lines = page_lines(state_dir, &page);
+        ctx.redraw(&lines, &theme, font_scale, &page);
         XFlush(dpy);
-        log_line("gui window created 920x640 (X11)");
-        super::emit("gui window created 920x640 (X11)");
+        log_line(&format!(
+            "gui window created 920x640 (X11) theme={} font_scale={} page={}",
+            theme, font_scale, page
+        ));
+        super::emit(&format!(
+            "gui window created 920x640 (X11) theme={} font_scale={} page={}",
+            theme, font_scale, page
+        ));
 
         let start = Instant::now();
         let mut last_refresh = Instant::now();
@@ -355,13 +426,46 @@ pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
                     2 => {
                         let kev = &mut *(&mut ev as *mut XEvent as *mut XKeyEvent);
                         let ks = XLookupKeysym(kev, 0);
-                        if ks == 0x71 || ks == 0x51 || ks == 0xff1b {
-                            quit = true;
-                            break;
-                        }
-                        if ks == 0x72 || ks == 0x52 {
-                            lines = dashboard_lines(state_dir);
-                            dirty = true;
+                        match ks {
+                            0x71 | 0x51 | 0xff1b => {
+                                quit = true;
+                                break;
+                            }
+                            0x72 | 0x52 => {
+                                lines = page_lines(state_dir, &page);
+                                dirty = true;
+                            }
+                            0x74 | 0x54 => {
+                                theme = next_theme(&theme);
+                                save_prefs(&UiPrefs {
+                                    theme: theme.clone(),
+                                    font_scale,
+                                });
+                                log_line(&format!("ui theme={}", theme));
+                                dirty = true;
+                            }
+                            0x2b | 0x3d => {
+                                font_scale = cycle_font_scale(font_scale, 1);
+                                save_prefs(&UiPrefs {
+                                    theme: theme.clone(),
+                                    font_scale,
+                                });
+                                dirty = true;
+                            }
+                            0x2d | 0x5f => {
+                                font_scale = cycle_font_scale(font_scale, -1);
+                                save_prefs(&UiPrefs {
+                                    theme: theme.clone(),
+                                    font_scale,
+                                });
+                                dirty = true;
+                            }
+                            0xff09 => {
+                                page = next_page(&page);
+                                lines = page_lines(state_dir, &page);
+                                dirty = true;
+                            }
+                            _ => {}
                         }
                     }
                     12 => {
@@ -381,15 +485,15 @@ pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
                 break;
             }
             if last_refresh.elapsed() >= Duration::from_secs(2) {
-                lines = dashboard_lines(state_dir);
+                lines = page_lines(state_dir, &page);
                 last_refresh = Instant::now();
                 dirty = true;
             }
             if dirty {
-                ctx.redraw(&lines);
+                ctx.redraw(&lines, &theme, font_scale, &page);
                 XFlush(dpy);
             }
-            if let Some(ms) = exit_after_ms {
+            if let Some(ms) = opts.exit_after_ms {
                 if start.elapsed() >= Duration::from_millis(ms) {
                     break;
                 }
@@ -397,15 +501,7 @@ pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
             thread::sleep(Duration::from_millis(25));
         }
 
-        if !ctx.font_title.is_null() {
-            XFreeFont(dpy, ctx.font_title);
-        }
-        if !ctx.font_body.is_null() {
-            XFreeFont(dpy, ctx.font_body);
-        }
-        if !ctx.font_small.is_null() {
-            XFreeFont(dpy, ctx.font_small);
-        }
+        ctx.fonts.free(dpy);
         XFreeGC(dpy, ctx.gc);
         XDestroyWindow(dpy, win);
         XCloseDisplay(dpy);

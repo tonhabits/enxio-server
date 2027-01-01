@@ -44,6 +44,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
   `.desktop` entry + `install-desktop.sh`, error log/dialog.
 - [DONE v0.5.0] Version manager/launcher (`enxio vm` + `enxio-launcher`): list, install, use,
   reinstall, remove, current, data, launch; user data under `~/.enxio/data/` preserved.
+- [DONE v0.6.1] GUI accessibility: dark/light theme, text size small/normal/large, help view
+  via `Tab`, persisted prefs, high-contrast light palette.
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.

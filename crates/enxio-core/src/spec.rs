@@ -132,7 +132,7 @@ impl OsProfile {
                 Err("custom OS profile requires a name after 'custom:'".to_string())
             } else if !is_slug(name) {
                 Err(format!(
-                    "custom OS profile name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                    "custom OS profile name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
                     name
                 ))
             } else {
@@ -211,7 +211,7 @@ impl PortSpec {
             errors.push("port name must not be empty".to_string());
         } else if !is_slug(&self.name) {
             errors.push(format!(
-                "port name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                "port name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
                 self.name
             ));
         }
@@ -305,7 +305,7 @@ impl VpsSpec {
             errors.push("spec name must not be empty".to_string());
         } else if !is_slug(&self.name) {
             errors.push(format!(
-                "spec name {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                "spec name {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
                 self.name
             ));
         }
@@ -338,7 +338,7 @@ impl VpsSpec {
         for (k, v) in &self.labels {
             if !is_slug(k) {
                 errors.push(format!(
-                    "label key {:?} must be a lowercase slug (a-z, 0-9, '-', '_', '.')",
+                    "label key {:?} must be a lowercase slug (max 64 chars: a-z, 0-9, '-', '_', '.')",
                     k
                 ));
             }

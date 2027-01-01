@@ -1,6 +1,8 @@
 //! Native Win32 desktop window for enxio-app (zero external crates, GDI + User32).
 
-use super::{dashboard_lines, log_line};
+use super::{
+    cycle_font_scale, log_line, next_page, next_theme, page_lines, save_prefs, GuiOptions, UiPrefs,
+};
 use crate::icon_rgba::ICON_DIB;
 use enxio_core::VERSION;
 use std::ffi::c_void;
@@ -142,6 +144,7 @@ extern "system" {
     ) -> HFONT;
     fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
     fn TextOutW(hdc: HDC, x: i32, y: i32, lpString: *const u16, c: i32) -> BOOL;
+    fn DeleteObject(ho: HGDIOBJ) -> BOOL;
 }
 
 #[link(name = "kernel32")]
@@ -151,6 +154,53 @@ extern "system" {
 
 fn rgb(r: u8, g: u8, b: u8) -> DWORD {
     (r as DWORD) | ((g as DWORD) << 8) | ((b as DWORD) << 16)
+}
+
+#[derive(Clone, Copy)]
+struct Palette {
+    bg: DWORD,
+    bar: DWORD,
+    accent: DWORD,
+    fg: DWORD,
+    dim: DWORD,
+    green: DWORD,
+    blue: DWORD,
+    cyan: DWORD,
+    yellow: DWORD,
+    purple: DWORD,
+    red: DWORD,
+}
+
+fn palette(theme: &str) -> Palette {
+    if theme == "light" {
+        Palette {
+            bg: rgb(245, 247, 250),
+            bar: rgb(225, 230, 238),
+            accent: rgb(9, 105, 218),
+            fg: rgb(27, 31, 36),
+            dim: rgb(87, 96, 106),
+            green: rgb(17, 122, 61),
+            blue: rgb(9, 105, 218),
+            cyan: rgb(8, 105, 120),
+            yellow: rgb(154, 103, 0),
+            purple: rgb(130, 80, 223),
+            red: rgb(207, 34, 46),
+        }
+    } else {
+        Palette {
+            bg: rgb(13, 17, 23),
+            bar: rgb(22, 27, 34),
+            accent: rgb(88, 166, 255),
+            fg: rgb(230, 237, 243),
+            dim: rgb(139, 148, 158),
+            green: rgb(126, 231, 135),
+            blue: rgb(121, 192, 255),
+            cyan: rgb(86, 212, 221),
+            yellow: rgb(210, 153, 34),
+            purple: rgb(188, 140, 255),
+            red: rgb(248, 81, 73),
+        }
+    }
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -164,21 +214,110 @@ fn wide_no_nul(s: &str) -> Vec<u16> {
 struct GuiState {
     state_dir: PathBuf,
     lines: Vec<String>,
+    theme: String,
+    font_scale: u32,
+    page: String,
     f_title: isize,
     f_body: isize,
     f_small: isize,
-    br_bg: isize,
-    br_bar: isize,
-    br_accent: isize,
+    br_dark_bg: isize,
+    br_dark_bar: isize,
+    br_dark_accent: isize,
+    br_light_bg: isize,
+    br_light_bar: isize,
+    br_light_accent: isize,
 }
 
 static GUI: OnceLock<Mutex<GuiState>> = OnceLock::new();
 
-fn refresh_state() {
-    if let Some(m) = GUI.get() {
-        if let Ok(mut st) = m.lock() {
-            st.lines = dashboard_lines(&st.state_dir);
+unsafe fn make_fonts(scale: u32) -> (isize, isize, isize) {
+    let face = wide("Consolas");
+    let (t, b, s) = match scale {
+        0 => (-22, -15, -12),
+        1 => (-26, -18, -14),
+        _ => (-32, -23, -17),
+    };
+    let ft = CreateFontW(t, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
+    let fb = CreateFontW(b, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
+    let fs = CreateFontW(s, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
+    (ft as isize, fb as isize, fs as isize)
+}
+
+unsafe fn refresh_lines(st: &mut GuiState) {
+    st.lines = page_lines(&st.state_dir, &st.page);
+}
+
+unsafe fn apply_key(hwnd: HWND, vk: usize) {
+    let m = match GUI.get() {
+        Some(m) => m,
+        None => return,
+    };
+    let mut changed = false;
+    if let Ok(mut st) = m.lock() {
+        match vk {
+            0x1B | 0x51 => {
+                PostQuitMessage(0);
+                return;
+            }
+            0x52 => {
+                refresh_lines(&mut st);
+                changed = true;
+            }
+            0x54 => {
+                st.theme = next_theme(&st.theme);
+                save_prefs(&UiPrefs {
+                    theme: st.theme.clone(),
+                    font_scale: st.font_scale,
+                });
+                log_line(&format!("ui theme={}", st.theme));
+                changed = true;
+            }
+            0xBB | 0x6B => {
+                let new_scale = cycle_font_scale(st.font_scale, 1);
+                if new_scale != st.font_scale {
+                    DeleteObject(st.f_title as HGDIOBJ);
+                    DeleteObject(st.f_body as HGDIOBJ);
+                    DeleteObject(st.f_small as HGDIOBJ);
+                    let (ft, fb, fs) = make_fonts(new_scale);
+                    st.f_title = ft;
+                    st.f_body = fb;
+                    st.f_small = fs;
+                    st.font_scale = new_scale;
+                    save_prefs(&UiPrefs {
+                        theme: st.theme.clone(),
+                        font_scale: st.font_scale,
+                    });
+                    changed = true;
+                }
+            }
+            0xBD | 0x6D => {
+                let new_scale = cycle_font_scale(st.font_scale, -1);
+                if new_scale != st.font_scale {
+                    DeleteObject(st.f_title as HGDIOBJ);
+                    DeleteObject(st.f_body as HGDIOBJ);
+                    DeleteObject(st.f_small as HGDIOBJ);
+                    let (ft, fb, fs) = make_fonts(new_scale);
+                    st.f_title = ft;
+                    st.f_body = fb;
+                    st.f_small = fs;
+                    st.font_scale = new_scale;
+                    save_prefs(&UiPrefs {
+                        theme: st.theme.clone(),
+                        font_scale: st.font_scale,
+                    });
+                    changed = true;
+                }
+            }
+            0x09 => {
+                st.page = next_page(&st.page);
+                refresh_lines(&mut st);
+                changed = true;
+            }
+            _ => {}
         }
+    }
+    if changed {
+        InvalidateRect(hwnd, ptr::null(), 1);
     }
 }
 
@@ -194,6 +333,11 @@ unsafe fn paint(hwnd: HWND, hdc: HDC) {
         Ok(g) => g,
         Err(_) => return,
     };
+    let pal = palette(&st.theme);
+    let light = st.theme == "light";
+    let br_bg = if light { st.br_light_bg } else { st.br_dark_bg } as HBRUSH;
+    let br_bar = if light { st.br_light_bar } else { st.br_dark_bar } as HBRUSH;
+    let br_accent = if light { st.br_light_accent } else { st.br_dark_accent } as HBRUSH;
     SetBkMode(hdc, 1);
     let full = RECT {
         left: 0,
@@ -201,21 +345,21 @@ unsafe fn paint(hwnd: HWND, hdc: HDC) {
         right: w,
         bottom: h,
     };
-    FillRect(hdc, &full, st.br_bg as HBRUSH);
+    FillRect(hdc, &full, br_bg);
     let bar = RECT {
         left: 0,
         top: 0,
         right: w,
         bottom: 86,
     };
-    FillRect(hdc, &bar, st.br_bar as HBRUSH);
+    FillRect(hdc, &bar, br_bar);
     let accent = RECT {
         left: 0,
         top: 86,
         right: w,
         bottom: 89,
     };
-    FillRect(hdc, &accent, st.br_accent as HBRUSH);
+    FillRect(hdc, &accent, br_accent);
 
     let draw = |text: &str, x: i32, y: i32, font: isize, color: DWORD| {
         let wt = wide_no_nul(text);
@@ -229,37 +373,51 @@ unsafe fn paint(hwnd: HWND, hdc: HDC) {
         28,
         16,
         st.f_title,
-        rgb(230, 237, 243),
+        pal.fg,
     );
-    draw(
-        "my vps, your vps, our vps(s)  |  deterministic zero-LLM control plane",
-        28,
-        54,
-        st.f_small,
-        rgb(139, 148, 158),
+    draw("my vps, your vps, our vps(s)", 28, 54, st.f_small, pal.dim);
+    let badge = format!(
+        "view: {}  theme: {}  text: {}",
+        st.page,
+        st.theme,
+        match st.font_scale {
+            0 => "small",
+            1 => "normal",
+            _ => "large",
+        }
     );
+    draw(&badge, w - 330, 54, st.f_small, pal.dim);
 
+    let step: i32 = match st.font_scale {
+        0 => 26,
+        1 => 32,
+        _ => 38,
+    };
     let mut y: i32 = 112;
     for line in &st.lines {
-        let color = if line.starts_with("vision 1") {
-            rgb(121, 192, 255)
-        } else if line.starts_with("vision 2") {
-            rgb(188, 140, 255)
+        let color = if line.starts_with("vision 1") || line.starts_with("V1") {
+            pal.blue
+        } else if line.starts_with("vision 2") || line.starts_with("V2") {
+            pal.purple
         } else if line.starts_with("audit") {
             if line.contains("OK") {
-                rgb(126, 231, 135)
+                pal.green
             } else {
-                rgb(248, 81, 73)
+                pal.red
             }
         } else if line.starts_with("daemon") {
-            rgb(86, 212, 221)
+            pal.cyan
+        } else if line.starts_with("ENXIO-SERVER") || line.starts_with("Core") {
+            pal.green
+        } else if line.starts_with("Keys") || line.starts_with("Tools") {
+            pal.cyan
         } else if line.contains("SIMULATION") {
-            rgb(210, 153, 34)
+            pal.yellow
         } else {
-            rgb(230, 237, 243)
+            pal.fg
         };
         draw(line, 30, y, st.f_body, color);
-        y += 32;
+        y += step;
     }
 
     let rule = RECT {
@@ -268,13 +426,13 @@ unsafe fn paint(hwnd: HWND, hdc: HDC) {
         right: w,
         bottom: h - 53,
     };
-    FillRect(hdc, &rule, st.br_bar as HBRUSH);
+    FillRect(hdc, &rule, br_bar);
     draw(
-        "[R] Refresh   [Q] Quit   |   SHA-256 proof trace   |   FAKTA vs SIMULASI labeled",
+        "[Tab] View   [T] Theme   [+/-] Text   [R] Refresh   [Q] Quit",
         28,
         h - 40,
         st.f_small,
-        rgb(139, 148, 158),
+        pal.dim,
     );
 }
 
@@ -288,24 +446,20 @@ extern "system" fn wndproc(hwnd: HWND, msg: UINT, wparam: WPARAM, lparam: LPARAM
                 EndPaint(hwnd, &ps);
                 0
             }
-            0x0100 => match wparam {
-                0x1B | 0x51 => {
-                    PostQuitMessage(0);
-                    0
-                }
-                0x52 => {
-                    refresh_state();
-                    InvalidateRect(hwnd, ptr::null(), 1);
-                    0
-                }
-                _ => DefWindowProcW(hwnd, msg, wparam, lparam),
-            },
+            0x0100 => {
+                apply_key(hwnd, wparam);
+                0
+            }
             0x0113 => {
                 if wparam == 2 {
                     PostQuitMessage(0);
                     return 0;
                 }
-                refresh_state();
+                if let Some(m) = GUI.get() {
+                    if let Ok(mut st) = m.lock() {
+                        refresh_lines(&mut st);
+                    }
+                }
                 InvalidateRect(hwnd, ptr::null(), 1);
                 0
             }
@@ -326,7 +480,8 @@ pub fn show_error_dialog(title: &str, msg: &str) {
     }
 }
 
-pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
+pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
+    let (theme, font_scale, page) = opts.resolve();
     unsafe {
         let hinstance = GetModuleHandleW(ptr::null());
         if hinstance.is_null() {
@@ -380,29 +535,36 @@ pub fn run(state_dir: &Path, exit_after_ms: Option<u64>) -> Result<(), String> {
             SendMessageW(hwnd, 0x0080, 0, icon as LPARAM);
             SendMessageW(hwnd, 0x0080, 1, icon as LPARAM);
         }
-        let face = wide("Consolas");
-        let f_title = CreateFontW(-26, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
-        let f_body = CreateFontW(-18, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
-        let f_small = CreateFontW(-14, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, face.as_ptr());
+        let (ft, fb, fs) = make_fonts(font_scale);
         let st = GuiState {
             state_dir: state_dir.to_path_buf(),
-            lines: dashboard_lines(state_dir),
-            f_title: f_title as isize,
-            f_body: f_body as isize,
-            f_small: f_small as isize,
-            br_bg: CreateSolidBrush(rgb(13, 17, 23)) as isize,
-            br_bar: CreateSolidBrush(rgb(22, 27, 34)) as isize,
-            br_accent: CreateSolidBrush(rgb(88, 166, 255)) as isize,
+            lines: page_lines(state_dir, &page),
+            theme: theme.clone(),
+            font_scale,
+            page: page.clone(),
+            f_title: ft,
+            f_body: fb,
+            f_small: fs,
+            br_dark_bg: CreateSolidBrush(rgb(13, 17, 23)) as isize,
+            br_dark_bar: CreateSolidBrush(rgb(22, 27, 34)) as isize,
+            br_dark_accent: CreateSolidBrush(rgb(88, 166, 255)) as isize,
+            br_light_bg: CreateSolidBrush(rgb(245, 247, 250)) as isize,
+            br_light_bar: CreateSolidBrush(rgb(225, 230, 238)) as isize,
+            br_light_accent: CreateSolidBrush(rgb(9, 105, 218)) as isize,
         };
         let _ = GUI.set(Mutex::new(st));
         ShowWindow(hwnd, 5);
         UpdateWindow(hwnd);
         SetTimer(hwnd, 1, 2000, ptr::null_mut());
-        if let Some(ms) = exit_after_ms {
+        if let Some(ms) = opts.exit_after_ms {
             SetTimer(hwnd, 2, ms as u32, ptr::null_mut());
         }
-        log_line("gui window created 920x660 (Win32)");
-        super::emit("gui window created 920x660 (Win32)");
+        let msg_created = format!(
+            "gui window created 920x660 (Win32) theme={} font_scale={} page={}",
+            theme, font_scale, page
+        );
+        log_line(&msg_created);
+        super::emit(&msg_created);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
