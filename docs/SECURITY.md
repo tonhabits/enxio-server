@@ -39,6 +39,13 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
   and must be implemented and verified before it is claimed.
 - v0.1.0 does **not** open network connections. Router connection plans are descriptive
   (`executed: false`). Live connectors will require explicit operator registration.
+- The native GUI (`enxio-app`) uses `unsafe` only for OS FFI calls (X11 on Linux, Win32/GDI
+  on Windows) with no network access; it never executes external commands.
+- `enxio-launcher launch <app|cli|daemon>` spawns the selected binary directly from
+  `<home>/versions/<active>/` via `std::process::Command` (no shell, fixed binary names);
+  version installation copies files from an operator-supplied directory and records SHA-256
+  hashes in `<home>/versions.json`. User data under `<home>/data/` is never modified by
+  version operations.
 
 ## Reporting
 

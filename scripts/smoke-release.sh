@@ -14,9 +14,10 @@ cd "$DIR"
 
 echo "== archive contents =="
 ls -la
-for need in enxio enxio-serverd enxio-app README.md LICENSE CHANGELOG.md SHA256SUMS.txt examples/spec-100tb.json examples/router-inventory.json docs/VISION.md docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png assets/icons/enxio.ico assets/icons/enxio-256.png assets/icons/enxio-512.png packaging/enxio-app.desktop scripts/install-desktop.sh; do
+for need in enxio enxio-serverd enxio-app enxio-launcher VERSION README.md LICENSE CHANGELOG.md SHA256SUMS.txt examples/spec-100tb.json examples/router-inventory.json docs/VISION.md docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/screenshot-gui.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png assets/icons/enxio.ico assets/icons/enxio-256.png assets/icons/enxio-512.png packaging/enxio-app.desktop scripts/install-desktop.sh; do
   [ -s "$need" ] || { echo "missing $need in archive" >&2; exit 1; }
 done
+grep -q "docs/assets/screenshot-gui.png" README.md
 gif_bytes=$(wc -c < docs/assets/visions-architecture.gif)
 [ "$gif_bytes" -le 5242880 ] || { echo "GIF exceeds 5 MB in archive: $gif_bytes" >&2; exit 1; }
 grep -q "docs/assets/visions-architecture.gif" README.md
@@ -28,6 +29,7 @@ echo "== binaries =="
 ./enxio --version
 ./enxio-serverd --version
 ./enxio-app --version
+./enxio-launcher --version
 
 echo "== selfcheck =="
 ./enxio selfcheck
@@ -56,5 +58,21 @@ if command -v xvfb-run >/dev/null 2>&1; then
 else
   echo "xvfb-run not available; skipping GUI smoke"
 fi
+
+echo "== version manager from archive =="
+VM_HOME="$TMP/vmhome"
+mkdir -p "$VM_HOME/data"
+echo '{"keep":true}' > "$VM_HOME/data/user.json"
+ENXIO_HOME="$VM_HOME" ./enxio vm install . | tee "$TMP/vm-install.txt"
+grep -q "INSTALLED version=$(cat VERSION)" "$TMP/vm-install.txt"
+ENXIO_HOME="$VM_HOME" ./enxio vm current | grep -q "$(cat VERSION)"
+ENXIO_HOME="$VM_HOME" ./enxio vm list | grep -q "path=$VM_HOME/versions/"
+ENXIO_HOME="$VM_HOME" ./enxio vm reinstall "$(cat VERSION)" --from . | grep -q "data_preserved=true"
+grep -q '"keep":true' "$VM_HOME/data/user.json"
+if ENXIO_HOME="$VM_HOME" ./enxio vm remove "$(cat VERSION)" >/dev/null 2>&1; then
+  echo "removing the active version must fail" >&2; exit 1
+fi
+ENXIO_HOME="$VM_HOME" ./enxio-launcher launch app --once | grep -q "ENXIO-SERVER"
+echo "version manager smoke ok"
 
 echo "SMOKE RELEASE OK: $ARCHIVE"

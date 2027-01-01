@@ -86,6 +86,11 @@ depend on `enxio-core`; `enxio-daemon` depends on all three; `enxio-app` depends
 
 - `enxio` CLI dispatches to the crates above and returns deterministic exit codes
   (`0` ok, `1` validation/verification failure, `2` usage error).
+- `enxio vm` + `enxio-launcher` (module `vm`): version store `<home>/versions/<v>/`,
+  index `versions.json`, `current`, user data `<home>/data/` (never touched). Commands:
+  `list`, `install <dir> [--as <v>] [--force]`, `use <v>`, `reinstall <v> --from <dir>`,
+  `remove <v>` (refuses active), `current`, `data`; `enxio-launcher launch <app|cli|daemon>`
+  runs the active version binary directly (no shell).
 - `enxio-serverd` tick loop: optional `inventory.json` and `spec.json` in `--state-dir` are
   hashed each tick; a heartbeat `{tick, inventory_hash, spec_hash, capsules, status,
   trace_head}` is written to `heartbeat.json` and a `tick` record appended to `daemon.trace`.

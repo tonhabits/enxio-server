@@ -17,3 +17,7 @@ path = "src/bin/enxio.rs"
 [[bin]]
 name = "enxio-serverd"
 path = "src/bin/enxio-serverd.rs"
+
+[[bin]]
+name = "enxio-launcher"
+path = "src/bin/enxio-launcher.rs"

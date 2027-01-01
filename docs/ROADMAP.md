@@ -41,8 +41,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
   screenshots, short WebM/MP4 CLI demo in `docs/assets/` (included in release archives).
 - [DONE v0.4.0] Native desktop GUI (Linux X11 + Windows Win32, no console), app icons,
   `.desktop` entry + `install-desktop.sh`, error log/dialog.
-- [NEXT v0.5.0] Version manager/launcher (`enxio vm`): list, install, use, reinstall; user
-  data under `~/.enxio/data/` preserved.
+- [DONE v0.5.0] Version manager/launcher (`enxio vm` + `enxio-launcher`): list, install, use,
+  reinstall, remove, current, data, launch; user data under `~/.enxio/data/` preserved.
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.

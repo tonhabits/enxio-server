@@ -1,4 +1,6 @@
-//! ENXIO-DAEMON: CLI (`enxio`) and daemon (`enxio-serverd`) logic.
+//! ENXIO-DAEMON: CLI (`enxio`), daemon (`enxio-serverd`), version manager (`enxio-launcher`).
+
+pub mod vm;
 
 use enxio_capsule::{append_audit, materialize, CapsuleSpec};
 use enxio_core::json::{self, Value};
@@ -34,6 +36,13 @@ USAGE:
   enxio router reconfigure <manifest> <ops.json> --out <file>
   enxio trace verify <file>
   enxio daemon status --state-dir <dir>
+  enxio vm list [--home <dir>]
+  enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
+  enxio vm use <version> [--home <dir>]
+  enxio vm reinstall <version> --from <dir> [--home <dir>]
+  enxio vm remove <version> [--home <dir>]
+  enxio vm current [--home <dir>]
+  enxio vm data [--home <dir>]
 
 Hard boundaries: opt-in nodes only, no scanning, no secrets in manifests,
 vault: references only. Specs are SIMULATION virtual quotas unless a physical
@@ -96,6 +105,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         "router" => cmd_router(&argv[1..]),
         "trace" => cmd_trace(&argv[1..]),
         "daemon" => cmd_daemon(&argv[1..]),
+        "vm" => cmd_vm(&argv[1..]),
         other => {
             eprintln!("error: unknown command {:?}", other);
             eprint!("{}", USAGE);
@@ -785,6 +795,288 @@ pub fn run_serverd(args: &[String]) -> i32 {
     0
 }
 
+fn vm_home(args: &[String]) -> PathBuf {
+    flag_value(args, "--home")
+        .map(PathBuf::from)
+        .unwrap_or_else(vm::default_home)
+}
+
+fn cmd_vm(args: &[String]) -> i32 {
+    if args.is_empty() {
+        eprintln!("usage: enxio vm <list|install|use|reinstall|remove|current|data> ...");
+        return 2;
+    }
+    let sub = args[0].as_str();
+    let rest = &args[1..];
+    let home = vm_home(rest);
+    let vm = vm::Vm::new(home);
+    let pos = positionals(rest, &["--home", "--as", "--from"]);
+    match sub {
+        "list" => match vm.list() {
+            Ok(entries) => {
+                println!("VERSIONS");
+                if entries.is_empty() {
+                    println!("  (none installed)");
+                }
+                for e in &entries {
+                    println!(
+                        "  {} {} path={}",
+                        if e.active { "*" } else { "-" },
+                        e.version,
+                        e.path.display()
+                    );
+                }
+                match vm.current() {
+                    Ok(Some(a)) => println!("active: {}", a),
+                    Ok(None) => println!("active: none"),
+                    Err(e) => {
+                        eprintln!("error: {}", e);
+                        return 1;
+                    }
+                }
+                println!("data: {}", vm.data_dir().display());
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {}", e);
+                1
+            }
+        },
+        "current" => match vm.current() {
+            Ok(Some(a)) => {
+                println!("{}", a);
+                0
+            }
+            Ok(None) => {
+                println!("none");
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {}", e);
+                1
+            }
+        },
+        "install" => {
+            let source = match pos.first() {
+                Some(s) => PathBuf::from(s),
+                None => {
+                    eprintln!("error: vm install requires <dir>");
+                    return 2;
+                }
+            };
+            let as_version = flag_value(rest, "--as");
+            let force = rest.iter().any(|a| a == "--force");
+            match vm.install(&source, as_version.as_deref(), force) {
+                Ok(rep) => {
+                    println!("INSTALLED version={} active={}", rep.version, rep.active);
+                    println!("binaries: {}", rep.copied.join(","));
+                    println!("data: {}", vm.data_dir().display());
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    1
+                }
+            }
+        }
+        "use" => {
+            let version = match pos.first() {
+                Some(v) => v.clone(),
+                None => {
+                    eprintln!("error: vm use requires <version>");
+                    return 2;
+                }
+            };
+            match vm.use_version(&version) {
+                Ok(_) => {
+                    println!("ACTIVE {}", version);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    1
+                }
+            }
+        }
+        "reinstall" => {
+            let version = match pos.first() {
+                Some(v) => v.clone(),
+                None => {
+                    eprintln!("error: vm reinstall requires <version>");
+                    return 2;
+                }
+            };
+            let from = match flag_value(rest, "--from") {
+                Some(f) => PathBuf::from(f),
+                None => {
+                    eprintln!("error: vm reinstall requires --from <dir>");
+                    return 2;
+                }
+            };
+            match vm.reinstall(&version, &from) {
+                Ok(rep) => {
+                    println!(
+                        "REINSTALLED version={} active={} data_preserved=true",
+                        rep.version, rep.active
+                    );
+                    println!("binaries: {}", rep.copied.join(","));
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    1
+                }
+            }
+        }
+        "remove" => {
+            let version = match pos.first() {
+                Some(v) => v.clone(),
+                None => {
+                    eprintln!("error: vm remove requires <version>");
+                    return 2;
+                }
+            };
+            match vm.remove(&version) {
+                Ok(_) => {
+                    println!("REMOVED {}", version);
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    1
+                }
+            }
+        }
+        "data" => match vm.data_info() {
+            Ok((dir, files, bytes)) => {
+                println!("DATA {} files={} bytes={}", dir.display(), files, bytes);
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {}", e);
+                1
+            }
+        },
+        other => {
+            eprintln!("error: unknown vm subcommand {:?}", other);
+            2
+        }
+    }
+}
+
+pub const LAUNCHER_USAGE: &str = "\
+enxio-launcher — ENXIO-SERVER version manager / launcher
+
+USAGE:
+  enxio-launcher [--home <dir>]                 show active version and installed versions
+  enxio-launcher list [--home <dir>]
+  enxio-launcher install <dir> [--as <version>] [--force] [--home <dir>]
+  enxio-launcher use <version> [--home <dir>]
+  enxio-launcher reinstall <version> --from <dir> [--home <dir>]
+  enxio-launcher remove <version> [--home <dir>]
+  enxio-launcher current [--home <dir>]
+  enxio-launcher data [--home <dir>]
+  enxio-launcher launch <app|cli|daemon> [-- <args>...]
+  enxio-launcher --version
+
+Versions live in <home>/versions/<version>/ (default home: ~/.enxio, override with
+ENXIO_HOME or --home). User data in <home>/data/ is never modified or removed by
+version operations. `launch` runs the active version's binary directly.
+";
+
+pub fn run_launcher(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("enxio-launcher {}", VERSION);
+        return 0;
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", LAUNCHER_USAGE);
+        return 0;
+    }
+    if args.is_empty() {
+        let home = vm::default_home();
+        let vm = vm::Vm::new(home);
+        print!("{}", LAUNCHER_USAGE);
+        match vm.current() {
+            Ok(Some(a)) => println!("active: {}", a),
+            Ok(None) => println!("active: none"),
+            Err(e) => println!("active: error ({})", e),
+        }
+        if let Ok(entries) = vm.list() {
+            for e in entries {
+                println!("  {} {}", if e.active { "*" } else { "-" }, e.version);
+            }
+        }
+        return 0;
+    }
+    match args[0].as_str() {
+        "launch" => {
+            let home = vm_home(&args[1..]);
+            let vm = vm::Vm::new(home);
+            let active = match vm.current() {
+                Ok(Some(a)) => a,
+                Ok(None) => {
+                    eprintln!("error: no active version; install one with `enxio-launcher install <dir>`");
+                    return 1;
+                }
+                Err(e) => {
+                    eprintln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let target = args.get(1).map(|s| s.as_str()).unwrap_or("app");
+            let bin = match target {
+                "app" | "gui" => "enxio-app",
+                "cli" => "enxio",
+                "daemon" => "enxio-serverd",
+                other => {
+                    eprintln!("error: unknown launch target {:?} (app|cli|daemon)", other);
+                    return 2;
+                }
+            };
+            let path = vm.binary_path(&active, bin);
+            if !path.is_file() {
+                eprintln!(
+                    "error: active version {} does not contain {} ({})",
+                    active,
+                    bin,
+                    path.display()
+                );
+                return 1;
+            }
+            let mut extra: Vec<String> = Vec::new();
+            let mut i = 2;
+            while i < args.len() {
+                if args[i] == "--" {
+                    i += 1;
+                    continue;
+                }
+                if args[i] == "--home" {
+                    i += 2;
+                    continue;
+                }
+                extra.push(args[i].clone());
+                i += 1;
+            }
+            match std::process::Command::new(&path).args(&extra).status() {
+                Ok(status) => status.code().unwrap_or(1),
+                Err(e) => {
+                    eprintln!("error: failed to launch {}: {}", path.display(), e);
+                    1
+                }
+            }
+        }
+        "list" | "install" | "use" | "reinstall" | "remove" | "current" | "data" => {
+            cmd_vm(args)
+        }
+        other => {
+            eprintln!("error: unknown launcher command {:?}", other);
+            eprint!("{}", LAUNCHER_USAGE);
+            2
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -854,6 +1146,73 @@ mod tests {
             run_cli(&["spec".to_string(), "quota".to_string()]),
             2
         );
+    }
+
+    #[test]
+    fn vm_cli_flow() {
+        let root = std::env::temp_dir().join(format!("enxio-vm-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        fs::create_dir_all(home.join("data")).unwrap();
+        fs::write(home.join("data/user.json"), r#"{"keep":true}"#).unwrap();
+        let src = root.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("VERSION"), "0.9.0\n").unwrap();
+        fs::write(src.join("enxio"), "fake-binary").unwrap();
+        let hs = home.to_string_lossy().to_string();
+        let ss = src.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "vm".to_string(),
+                "install".to_string(),
+                ss.clone(),
+                "--home".to_string(),
+                hs.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["vm".to_string(), "current".to_string(), "--home".to_string(), hs.clone()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["vm".to_string(), "list".to_string(), "--home".to_string(), hs.clone()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "vm".to_string(),
+                "reinstall".to_string(),
+                "0.9.0".to_string(),
+                "--from".to_string(),
+                ss.clone(),
+                "--home".to_string(),
+                hs.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "vm".to_string(),
+                "remove".to_string(),
+                "0.9.0".to_string(),
+                "--home".to_string(),
+                hs.clone(),
+            ]),
+            1
+        );
+        assert_eq!(
+            fs::read_to_string(home.join("data/user.json")).unwrap(),
+            r#"{"keep":true}"#
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn launcher_version_and_usage() {
+        assert_eq!(run_launcher(&["--version".to_string()]), 0);
+        assert_eq!(run_launcher(&["--help".to_string()]), 0);
+        assert_eq!(run_launcher(&["bogus".to_string()]), 2);
     }
 
     #[test]

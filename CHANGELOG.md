@@ -3,6 +3,34 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.5.0] - 2027-01-01
+
+### Added
+
+- **Version manager / launcher** — owner directive 2027-01-01 15:38 UTC (OPE-10 / Q7):
+  - `enxio vm list|install|use|reinstall|remove|current|data` with `--home <dir>` (default
+    `~/.enxio`, override with `ENXIO_HOME`).
+  - New binary `enxio-launcher`: overview, pass-through version commands, and
+    `launch <app|cli|daemon>` which runs the active version's binary directly.
+  - Storage layout: `<home>/versions/<version>/` (binaries + VERSION + SHA256SUMS.txt),
+    `<home>/versions.json` (active + per-binary SHA-256), `<home>/current`.
+  - **User data safety:** `<home>/data/` is never modified or removed by install, switch,
+    reinstall, or remove (unit tests + CLI test + `verify.sh` assert a user file survives);
+    removing the active version is refused.
+- README: native desktop GUI screenshot (`docs/assets/screenshot-gui.png`, real X11 capture
+  of v0.4.0 under Xvfb) and Version manager section (OPE-16 CLOSED); stale "currently
+  terminal dashboard" caption removed (OPE-15 CLOSED).
+- Release archives: `enxio-launcher` binary, `VERSION` file, `scripts/install-desktop.sh`
+  in both Linux and Windows archives (OPE-17 CLOSED) with checksums; `smoke-release.sh`
+  installs the archive into a temp `ENXIO_HOME` via `enxio vm install .`, checks
+  `enxio-launcher --version` and data preservation, and checks the GUI screenshot asset.
+
+### Changed
+
+- `enxio --help` lists `vm` commands; `docs/QUALITY.md` Q7 DONE; ROADMAP, ARCHITECTURE,
+  SECURITY (launcher process spawning documented) updated.
+- Workspace version bumped to 0.5.0.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added
