@@ -19,4 +19,4 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
         run: |
-          gh pr merge "$PR" --auto --merge --repo "$REPO" || gh pr merge "$PR" --auto --merge --repo "$REPO"
+          gh pr merge "$PR" --auto --merge --repo "$REPO"

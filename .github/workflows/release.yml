@@ -54,7 +54,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build release binaries
-        run: cargo build --release --workspace
+        run: cargo build --release --workspace --locked
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
@@ -162,8 +162,30 @@ jobs:
           (cd out && sha256sum enxio-*.tar.gz enxio-*.zip > SHA256SUMS-packages)
           (cd out && for f in enxio-*.tar.gz enxio-*.zip; do sha256sum "$f" > "$f.sha256"; done)
           ls -lh out
-          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "ENXIO-SERVER $TAG" --notes "ENXIO-SERVER $TAG — deterministic zero-LLM control plane for Exodus Router (opt-in VPS inventory) and Engineered VPS (declarative virtual quota specs, SIMULATION). Release assets built and smoke-tested by the release workflow. See CHANGELOG.md."
+          cat > release-notes.md <<'EOF'
+          # ENXIO-SERVER release
+
+          Deterministic zero-LLM control plane for **Exodus Router** (opt-in VPS inventory,
+          manifests, capsules) and **Engineered VPS** (declarative capacity/OS/port specs).
+
+          ## Evidence
+          - CI matrix: ubuntu-latest, windows-latest, macos-latest — `cargo test --workspace --locked`,
+            `scripts/verify.sh` (Linux: tests + CLI smoke + determinism diffs), platform smoke.
+          - Release smoke: Linux archive verified by `scripts/smoke-release.sh` (extract,
+            `sha256sum -c`, binaries `--version`, selfcheck, spec/router/capsule/daemon/app).
+            Windows archive contents and `.exe` smoke verified on windows-latest.
+          - FAKTA: deterministic spec engine, SHA-256 proof trace, capsule policy + audit chain,
+            opt-in router manifests, CLI/daemon/dashboard.
+          - SIMULASI: physical provisioning of Engineered VPS specs (100 TB per dimension is a
+            vision target cap); router health/connection plans are descriptive (`executed=false`).
+
+          ## Archives (SHA-256)
+          EOF
+          cat out/SHA256SUMS-packages >> release-notes.md
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "ENXIO-SERVER $TAG" --notes-file release-notes.md
           fi
           gh release upload "$TAG" out/* --clobber -R "$GITHUB_REPOSITORY"
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | .name + "  " + (.size | tostring)'

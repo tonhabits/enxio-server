@@ -36,7 +36,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Tests (all crates)
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
       - name: Verify suite (Linux)
         if: runner.os == 'Linux'
@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cargo build --workspace
+          cargo build --workspace --locked
           ./target/debug/enxio selfcheck
           ./target/debug/enxio spec validate examples/spec-100tb.json
           ./target/debug/enxio router verify examples/router-inventory.json
@@ -57,7 +57,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          cargo build --workspace
+          cargo build --workspace --locked
           ./target/debug/enxio.exe selfcheck
           ./target/debug/enxio.exe spec validate examples/spec-100tb.json
           ./target/debug/enxio.exe router verify examples/router-inventory.json

@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== cargo test --workspace =="
-cargo test --workspace
+cargo test --workspace --locked
 
 echo "== cargo build --workspace =="
-cargo build --workspace
+cargo build --workspace --locked
 
 BIN_DIR="${CARGO_TARGET_DIR:-target}/debug"
 ENXIO="$BIN_DIR/enxio"
@@ -55,6 +55,10 @@ echo "== capsule =="
 grep -q "check api.example.com: ALLOW" "$TMP/capsule-plan.txt"
 "$ENXIO" capsule plan examples/capsule.json --check evil.example.com > "$TMP/capsule-deny.txt"
 grep -q "check evil.example.com: DENY" "$TMP/capsule-deny.txt"
+"$ENXIO" capsule plan examples/capsule.json --check-port 443 > "$TMP/capsule-port-allow.txt"
+grep -q "check-port 443: ALLOW" "$TMP/capsule-port-allow.txt"
+"$ENXIO" capsule plan examples/capsule.json --check-port 80 > "$TMP/capsule-port-deny.txt"
+grep -q "check-port 80: DENY" "$TMP/capsule-port-deny.txt"
 "$ENXIO" capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 "$ENXIO" trace verify "$AUDIT"

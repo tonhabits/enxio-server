@@ -53,7 +53,8 @@ depend on `enxio-core`; `enxio-daemon` depends on all three; `enxio-app` depends
 - `CapsuleSpec`: id, host allowlist (exact host or `*.domain`; `*` forbidden), egress port
   allowlist, memory/disk limits in MB, CPU quota in permille (1..=1000).
 - `fingerprint()` = first 16 hex chars of SHA-256 over canonical JSON.
-- `network_allowed(host)` and `port_allowed(port)`: default deny.
+- `network_allowed(host)` and `port_allowed(port)`: default deny; both are exposed via
+  `enxio capsule plan <file> --check <host> --check-port <port>`.
 - `materialize(spec, root)`: validates, creates `<root>/capsules/<fingerprint>/` with
   `policy.json`, `work/`, and `audit.trace`; appends a `materialize` event to the audit chain.
 - Isolation in v0.1.0 is directory + policy + audit. Kernel namespace/cgroup enforcement is a
