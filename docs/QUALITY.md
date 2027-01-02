@@ -76,7 +76,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.7.3 | Q17 DONE (hint actionable di semua error validasi + CLI read/parse), Q18 DONE (help per subcommand + `enxio help <cmd>`) | unit test + verify.sh + smoke arsip |
 | v0.8.0 | Q21: router attestation/challenge record offline (`router attest`, `router check-attestation`) | unit test router + CLI + verify.sh + smoke arsip |
 | v0.8.1 | Q22: router plan diff + rollback manifest (`router diff`, `router rollback`) | unit test + CLI + verify.sh + smoke arsip |
-| v0.8.x (rencana) | Q15 berkala INSIGHTS-VPS, `enxio-app` fleet/spec views | tes + docs |
+| v0.8.2 | Q15 berkala: riset domain 2027-01-02 (10 sumber publik 2026: hash drift, provenance, dry-run, rollback, higiene rahasia) | `docs/INSIGHTS-VPS.md` + keputusan siklus berikutnya |
+| v0.8.x (rencana) | `router reconfigure --dry-run`, provenance trace, `enxio-app` fleet/spec views | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
