@@ -67,7 +67,7 @@ grep -q "label key" "$TMP/bad-spec-out.txt"
 grep -q "(hint:" "$TMP/bad-spec-out.txt"
 
 echo "== per-subcommand help (Q18) =="
-for cmd in spec capsule router trace daemon vm bench; do
+for cmd in spec capsule router trace daemon vm bench audit; do
   "$ENXIO" "$cmd" --help > "$TMP/help-$cmd.txt"
   grep -q "^usage: enxio $cmd" "$TMP/help-$cmd.txt"
   "$ENXIO" help "$cmd" > "$TMP/help2-$cmd.txt"
@@ -189,6 +189,33 @@ grep -q "check-port 80: DENY" "$TMP/capsule-port-deny.txt"
 "$ENXIO" capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 "$ENXIO" trace verify "$AUDIT"
+
+echo "== audit report (v0.12.0) =="
+"$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json | tee "$TMP/audit.txt"
+grep -q '^AUDIT REPORT' "$TMP/audit.txt"
+grep -q '^spec_hash: ' "$TMP/audit.txt"
+grep -q '^fleet_hash: ' "$TMP/audit.txt"
+grep -q '^inventory: 2 nodes (active=1 idle=1 retired=0) opt_in=2' "$TMP/audit.txt"
+grep -q '^attestation: 358772906698b5aa535285042a551fc210d57209a03639175696a9909ffc2df3' "$TMP/audit.txt"
+grep -q '^trace: absent' "$TMP/audit.txt"
+grep -q '^reality: SIMULATION' "$TMP/audit.txt"
+grep -q '^audit_hash: ' "$TMP/audit.txt"
+"$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json --json > "$TMP/audit1.json"
+"$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json --json > "$TMP/audit2.json"
+diff -u "$TMP/audit1.json" "$TMP/audit2.json"
+grep -q '"audit_hash"' "$TMP/audit1.json"
+grep -q '"inventory_attestation":"358772906698b5aa535285042a551fc210d57209a03639175696a9909ffc2df3"' "$TMP/audit1.json"
+grep -q '"reality":"SIMULATION"' "$TMP/audit1.json"
+"$ENXIO" trace append "$TMP/audit.trace" --kind audit --payload one >/dev/null
+"$ENXIO" trace append "$TMP/audit.trace" --kind audit --payload two >/dev/null
+"$ENXIO" trace append "$TMP/audit.trace" --kind audit --payload three >/dev/null
+"$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json --trace "$TMP/audit.trace" --json > "$TMP/audit-trace.json"
+grep -q '"trace_valid":true' "$TMP/audit-trace.json"
+grep -q '"trace_records":3' "$TMP/audit-trace.json"
+grep -q '"trace_present":true' "$TMP/audit-trace.json"
+if "$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json --trace "$TMP/tampered.trace" >/dev/null 2>&1; then
+  echo "audit with tampered trace must fail" >&2; exit 1
+fi
 
 echo "== bench (Q19) =="
 "$ENXIO" bench --count 120 --json > "$TMP/bench.json"

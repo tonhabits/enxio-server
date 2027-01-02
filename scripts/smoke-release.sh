@@ -68,6 +68,12 @@ grep -q '"deterministic":true' "$TMP/bench.json"
 grep -q '"specs":120' "$TMP/bench.json"
 grep -q '"plan_steps":96' "$TMP/bench.json"
 
+echo "== audit report =="
+./enxio audit examples/spec-100tb.json examples/router-inventory.json | grep -q "^AUDIT REPORT"
+./enxio audit examples/spec-100tb.json examples/router-inventory.json --json | tee "$TMP/audit.json" | grep -q '"audit_hash"'
+grep -q '"inventory_attestation":"358772906698b5aa535285042a551fc210d57209a03639175696a9909ffc2df3"' "$TMP/audit.json"
+grep -q '"reality":"SIMULATION"' "$TMP/audit.json"
+
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
 ./enxio daemon status --state-dir "$TMP/state" | grep -q "trace: OK records=2"

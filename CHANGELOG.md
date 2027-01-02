@@ -3,6 +3,26 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.12.0] - 2027-01-02
+
+### Added
+
+- `enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]`: deterministic fleet
+  audit report combining both visions — spec name/spec_hash, fleet quota (100 TB cap,
+  `over_target`), inventory node counts by status, opt-in count, attestation, and (with
+  `--trace`) verified proof trace record count + head. Human summary or canonical JSON
+  including `audit_hash` (SHA-256 of the canonical body); `reality` is explicitly
+  `SIMULATION`. Exits 1 when the spec, inventory, or trace is invalid; `--trace` without a
+  value or missing args exits 2.
+- `AUDIT_HELP` / `enxio audit --help` / `enxio help audit`; root USAGE updated.
+- CLI test `audit_cli` (human + JSON, trace valid, tampered trace rc=1, missing value
+  rc=2, missing inventory rc=2, help rc=0); `verify.sh` and `smoke-release.sh` cover the
+  audit report and deterministic JSON from the release archive.
+
+### Changed
+
+- Workspace version bumped to 0.12.0; QUALITY Q28 added (DONE), ROADMAP and README updated.
+
 ## [0.11.1] - 2027-01-02
 
 ### Added
