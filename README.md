@@ -27,7 +27,7 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 *Animated architecture of both visions and the deterministic core. Animated SVG version:
 [docs/assets/visions-architecture.svg](docs/assets/visions-architecture.svg).*
 
-![ENXIO-SERVER CLI — selfcheck, spec diff, fleet quota, capsule policy](docs/assets/screenshot-cli.png)
+![ENXIO-SERVER CLI — selfcheck, spec plan, router plan, router attest, router merge --trace, audit --state-dir](docs/assets/screenshot-cli.png)
 
 *CLI screenshot rendered from real `v0.16.0` release archive output: `selfcheck`,
 `spec plan` (deterministic provisioning plan, `executed: false`, `plan_hash`), `router plan`

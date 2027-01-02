@@ -3,6 +3,15 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.17.1] - 2027-01-02
+
+### Fixed
+
+- OPE-25 (docs/a11y): README alt text for the CLI screenshot still described the older
+  v0.12.0 content (`spec diff`, `fleet quota`, `capsule policy`); it now matches the
+  refreshed image (`selfcheck`, `spec plan`, `router plan`, `router attest`,
+  `router merge --trace`, `audit --state-dir`).
+
 ## [0.17.0] - 2027-01-02
 
 ### Changed
