@@ -129,6 +129,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.27.0 | Q39: `spec validate` fleet manifest + `--json`, hint jelas untuk `show`/`plan` pada fleet | tes CLI + verify.sh + smoke arsip |
 | v0.28.0 | Q40: `enxio capsule run` — eksekusi di work dir capsule dengan env bersih + audit exec-start/exec-exit | tes unit + CLI + verify.sh + smoke arsip |
 | v0.29.0 | Q41: tolak nama spec duplikat di fleet manifest (validasi identitas unik) | tes core + verify.sh |
+| v0.30.0 | Screenshot CLI README di-refresh dari arsip v0.29.0 (`spec validate` fleet, `capsule run`, `capsule verify`, `router simulate`, `doctor`) + alt text sinkron | capture nyata + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
