@@ -506,7 +506,7 @@ pub fn run_in_capsule_with(
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| program.to_string());
-    let unshare_path = if net_none {
+    let unshare_path: Option<PathBuf> = if net_none {
         #[cfg(target_os = "linux")]
         {
             let path = find_in_path("unshare").ok_or_else(|| {
