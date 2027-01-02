@@ -368,6 +368,107 @@ impl Inventory {
         Ok(inv)
     }
 
+    /// Deterministic plan diff: added/removed node ids and field-level changes.
+    pub fn diff(&self, other: &Inventory) -> InventoryDiff {
+        let mut a: std::collections::BTreeMap<String, &Node> = std::collections::BTreeMap::new();
+        let mut b: std::collections::BTreeMap<String, &Node> = std::collections::BTreeMap::new();
+        for n in &self.nodes {
+            a.insert(n.id.clone(), n);
+        }
+        for n in &other.nodes {
+            b.insert(n.id.clone(), n);
+        }
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        let mut changed = Vec::new();
+        for id in a.keys() {
+            if !b.contains_key(id) {
+                removed.push(id.clone());
+            }
+        }
+        for (id, bn) in &b {
+            match a.get(id) {
+                None => added.push(id.clone()),
+                Some(an) => changed.extend(node_field_changes(id, an, bn)),
+            }
+        }
+        let from_attestation = self.attestation();
+        let to_attestation = other.attestation();
+        let body = Value::obj(vec![
+            ("added", Value::Arr(added.iter().map(|id| Value::Str(id.clone())).collect())),
+            ("changed", Value::Arr(changed.iter().map(|c| c.to_json()).collect())),
+            ("from_attestation", Value::Str(from_attestation.clone())),
+            ("removed", Value::Arr(removed.iter().map(|id| Value::Str(id.clone())).collect())),
+            ("to_attestation", Value::Str(to_attestation.clone())),
+        ]);
+        let diff_hash = sha256_hex(json::stringify(&body).as_bytes());
+        InventoryDiff {
+            from_attestation,
+            to_attestation,
+            added,
+            removed,
+            changed,
+            diff_hash,
+        }
+    }
+
+    /// Build reconfigure ops that transform `to` back into `from`.
+    /// Nodes whose non-op fields (host/port/user/auth_ref/consent/os) differ are
+    /// replaced (remove + add); tag/status/capacity changes use targeted ops.
+    pub fn rollback_ops(from: &Inventory, to: &Inventory) -> Vec<RouterOp> {
+        let mut a: std::collections::BTreeMap<String, &Node> = std::collections::BTreeMap::new();
+        let mut b: std::collections::BTreeMap<String, &Node> = std::collections::BTreeMap::new();
+        for n in &from.nodes {
+            a.insert(n.id.clone(), n);
+        }
+        for n in &to.nodes {
+            b.insert(n.id.clone(), n);
+        }
+        let mut ops = Vec::new();
+        let mut ids: Vec<String> = a.keys().chain(b.keys()).cloned().collect();
+        ids.sort();
+        ids.dedup();
+        for id in ids {
+            match (a.get(&id), b.get(&id)) {
+                (Some(an), Some(bn)) => {
+                    let structural = an.host != bn.host
+                        || an.port != bn.port
+                        || an.user != bn.user
+                        || an.auth_ref != bn.auth_ref
+                        || an.consent != bn.consent
+                        || an.os != bn.os;
+                    if structural {
+                        ops.push(RouterOp::RemoveNode(id.clone()));
+                        ops.push(RouterOp::AddNode((*an).clone()));
+                    } else {
+                        if node_tags_string(an) != node_tags_string(bn) {
+                            ops.push(RouterOp::Retag {
+                                id: id.clone(),
+                                tags: an.tags.clone(),
+                            });
+                        }
+                        if an.status != bn.status {
+                            ops.push(RouterOp::SetStatus {
+                                id: id.clone(),
+                                status: an.status.clone(),
+                            });
+                        }
+                        if an.capacity != bn.capacity {
+                            ops.push(RouterOp::SetCapacity {
+                                id: id.clone(),
+                                capacity: an.capacity.clone(),
+                            });
+                        }
+                    }
+                }
+                (Some(an), None) => ops.push(RouterOp::AddNode((*an).clone())),
+                (None, Some(_)) => ops.push(RouterOp::RemoveNode(id.clone())),
+                (None, None) => {}
+            }
+        }
+        ops
+    }
+
     /// Deterministic health report derived from manifest status only.
     pub fn health_report(&self) -> Vec<NodeHealth> {
         let mut out = Vec::new();
@@ -464,6 +565,91 @@ pub fn bench_inventory(count: usize) -> Inventory {
 
 /// Offline attestation/challenge record for an inventory (Sprint 2).
 /// Proves manifest integrity and opt-in counts; performs no network probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeChange {
+    pub id: String,
+    pub field: String,
+    pub before: String,
+    pub after: String,
+}
+
+impl NodeChange {
+    pub fn to_json(&self) -> Value {
+        Value::obj(vec![
+            ("id", Value::Str(self.id.clone())),
+            ("field", Value::Str(self.field.clone())),
+            ("before", Value::Str(self.before.clone())),
+            ("after", Value::Str(self.after.clone())),
+        ])
+    }
+}
+
+/// Deterministic plan diff between two inventories (Sprint 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InventoryDiff {
+    pub from_attestation: String,
+    pub to_attestation: String,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub changed: Vec<NodeChange>,
+    pub diff_hash: String,
+}
+
+impl InventoryDiff {
+    pub fn to_json(&self) -> Value {
+        Value::obj(vec![
+            ("added", Value::Arr(self.added.iter().map(|id| Value::Str(id.clone())).collect())),
+            (
+                "changed",
+                Value::Arr(self.changed.iter().map(|c| c.to_json()).collect()),
+            ),
+            ("diff_hash", Value::Str(self.diff_hash.clone())),
+            ("from_attestation", Value::Str(self.from_attestation.clone())),
+            ("removed", Value::Arr(self.removed.iter().map(|id| Value::Str(id.clone())).collect())),
+            ("to_attestation", Value::Str(self.to_attestation.clone())),
+        ])
+    }
+}
+
+fn node_tags_string(node: &Node) -> String {
+    let mut tags = node.tags.clone();
+    tags.sort();
+    tags.dedup();
+    tags.join(",")
+}
+
+fn node_field_changes(id: &str, a: &Node, b: &Node) -> Vec<NodeChange> {
+    let mut out = Vec::new();
+    let mut push = |field: &str, before: String, after: String| {
+        if before != after {
+            out.push(NodeChange {
+                id: id.to_string(),
+                field: field.to_string(),
+                before,
+                after,
+            });
+        }
+    };
+    push("host", a.host.clone(), b.host.clone());
+    push("port", a.port.to_string(), b.port.to_string());
+    push("user", a.user.clone(), b.user.clone());
+    push("auth_ref", a.auth_ref.clone(), b.auth_ref.clone());
+    push(
+        "consent",
+        json::stringify(&a.consent.to_json()),
+        json::stringify(&b.consent.to_json()),
+    );
+    push("tags", node_tags_string(a), node_tags_string(b));
+    push(
+        "capacity",
+        json::stringify(&a.capacity.to_json()),
+        json::stringify(&b.capacity.to_json()),
+    );
+    push("os", a.os.as_string(), b.os.as_string());
+    push("status", a.status.clone(), b.status.clone());
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttestationRecord {
     pub attestation: String,
@@ -583,6 +769,37 @@ pub enum RouterOp {
 }
 
 impl RouterOp {
+    pub fn to_json(&self) -> Value {
+        match self {
+            RouterOp::AddNode(node) => Value::obj(vec![
+                ("op", Value::Str("add".to_string())),
+                ("node", node.to_json()),
+            ]),
+            RouterOp::RemoveNode(id) => Value::obj(vec![
+                ("op", Value::Str("remove".to_string())),
+                ("id", Value::Str(id.clone())),
+            ]),
+            RouterOp::Retag { id, tags } => Value::obj(vec![
+                ("op", Value::Str("retag".to_string())),
+                ("id", Value::Str(id.clone())),
+                (
+                    "tags",
+                    Value::Arr(tags.iter().map(|t| Value::Str(t.clone())).collect()),
+                ),
+            ]),
+            RouterOp::SetStatus { id, status } => Value::obj(vec![
+                ("op", Value::Str("set_status".to_string())),
+                ("id", Value::Str(id.clone())),
+                ("status", Value::Str(status.clone())),
+            ]),
+            RouterOp::SetCapacity { id, capacity } => Value::obj(vec![
+                ("op", Value::Str("set_capacity".to_string())),
+                ("id", Value::Str(id.clone())),
+                ("capacity", capacity.to_json()),
+            ]),
+        }
+    }
+
     pub fn from_json(v: &Value) -> Result<Self, String> {
         let op = v
             .get("op")
@@ -668,6 +885,45 @@ impl RouterOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diff_and_rollback_roundtrip() {
+        let base = Inventory::from_json(&json::parse(include_str!("../../../examples/router-inventory.json")).unwrap()).unwrap();
+        let ops_v = json::parse(include_str!("../../../examples/reconfigure-ops.json")).unwrap();
+        let ops = RouterOp::parse_ops(&ops_v).unwrap();
+        let changed = base.reconfigure(&ops).unwrap();
+        let diff = base.diff(&changed);
+        assert!(diff.added.is_empty());
+        assert!(diff.removed.is_empty());
+        assert!(diff.changed.iter().any(|c| c.id == "sg-1" && c.field == "tags"));
+        assert!(diff.changed.iter().any(|c| c.id == "sg-1" && c.field == "status" && c.before == "idle" && c.after == "active"));
+        assert!(diff.changed.iter().any(|c| c.id == "eu-1" && c.field == "capacity"));
+        assert_eq!(diff.diff_hash.len(), 64);
+        assert_eq!(diff.diff_hash, base.diff(&changed).diff_hash);
+        let rb = Inventory::rollback_ops(&base, &changed);
+        assert!(!rb.is_empty());
+        let restored = changed.reconfigure(&rb).unwrap();
+        assert_eq!(restored.attestation(), base.attestation());
+        let mut with_new = base.clone();
+        let mut extra = base.nodes[0].clone();
+        extra.id = "us-1".to_string();
+        extra.host = "us1.example.com".to_string();
+        extra.auth_ref = "vault:us-1".to_string();
+        extra.host = "us1.example.com".to_string();
+        with_new.nodes.push(extra);
+        with_new.nodes.retain(|n| n.id != "eu-1");
+        let d2 = base.diff(&with_new);
+        assert_eq!(d2.added, vec!["us-1".to_string()]);
+        assert_eq!(d2.removed, vec!["eu-1".to_string()]);
+        let rb2 = Inventory::rollback_ops(&base, &with_new);
+        let restored2 = with_new.reconfigure(&rb2).unwrap();
+        assert_eq!(restored2.attestation(), base.attestation());
+        let mut changed_host = base.clone();
+        changed_host.nodes[0].host = "sg1-new.example.com".to_string();
+        let rb3 = Inventory::rollback_ops(&base, &changed_host);
+        let restored3 = changed_host.reconfigure(&rb3).unwrap();
+        assert_eq!(restored3.attestation(), base.attestation());
+    }
 
     #[test]
     fn attestation_roundtrip_and_tamper_detection() {
