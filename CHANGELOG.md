@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.12.1] - 2027-01-02
+
+### Changed
+
+- README CLI screenshot refreshed from the `v0.12.0` release archive
+  (`docs/assets/screenshot-cli.png`): `selfcheck`, `spec diff`, `spec quota`,
+  `router attest`, `router merge --trace` (provenance diff_hash + trace seq/head), and
+  `audit` (cross-vision report with `audit_hash` + verified trace). Temp paths normalized
+  to `/tmp/`; caption names the v0.12.0 archive.
+- Workspace version bumped to 0.12.1 (docs/assets-only increment).
+
 ## [0.12.0] - 2027-01-02
 
 ### Added

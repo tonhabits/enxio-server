@@ -29,8 +29,9 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 
 ![ENXIO-SERVER CLI — selfcheck, spec diff, fleet quota, capsule policy](docs/assets/screenshot-cli.png)
 
-*CLI screenshot rendered from real `v0.9.1` release archive output: `selfcheck`, `spec diff`,
-`spec quota`, `router attest`, `router check-attestation`, `capsule plan --check/--check-port`.*
+*CLI screenshot rendered from real `v0.12.0` release archive output: `selfcheck`, `spec diff`,
+`spec quota`, `router attest`, `router merge --trace` (provenance `diff_hash` + trace seq/head),
+and `audit` (cross-vision fleet report with `audit_hash` and verified trace).*
 
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
 
