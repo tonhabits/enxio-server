@@ -27,15 +27,15 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 *Animated architecture of both visions and the deterministic core. Animated SVG version:
 [docs/assets/visions-architecture.svg](docs/assets/visions-architecture.svg).*
 
-![ENXIO-SERVER CLI — selfcheck, spec plan, router simulate, vault init/check, capsule verify, doctor](docs/assets/screenshot-cli.png)
+![ENXIO-SERVER CLI — selfcheck, spec validate fleet, capsule run, capsule verify, router simulate, doctor](docs/assets/screenshot-cli.png)
 
-*CLI screenshot rendered from real `v0.24.0` release archive output: `selfcheck`,
-`spec plan` (deterministic provisioning plan, `executed: false`, `plan_hash`),
-`router simulate` (offline mock connector, `executed: false`, `simulation_hash`),
-`vault init` + `vault check` (0600 vault file, handles only, `check_hash`),
-`capsule verify` (`fingerprint_ok: true`, audit chain `OK`, `capsule_hash`), and
-`doctor --state-dir` (daemon/spec/inventory/trace/audit checks, `audit_hash`,
-`summary: ok=5 warn=0 fail=0`, `doctor_hash`).*
+*CLI screenshot rendered from real `v0.29.0` release archive output: `selfcheck`,
+`spec validate examples/fleet-specs.json` (fleet manifest, `specs: 2`, per-spec `spec_hash`),
+`capsule run` (scrubbed env, `exit_code: 0`, `audit: OK records=3`, honest
+`network_isolation: none` + `reality: LOCAL EXECUTION`), `capsule verify`
+(`fingerprint_ok: true`, `capsule_hash`), `router simulate` (offline mock connector,
+`executed: false`, `simulation_hash`), and `doctor --state-dir` (daemon/spec/inventory/trace/audit
+checks, `audit_hash`, `summary: ok=5 warn=0 fail=0`, `doctor_hash`).*
 
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
 
