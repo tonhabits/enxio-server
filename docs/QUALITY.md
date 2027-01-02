@@ -94,7 +94,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.11.0 | Q27: provenance `--trace` pada reconfigure/rollback (diff_hash ke proof trace) | tes CLI + verify.sh + smoke arsip |
 | v0.11.1 | Perluas provenance `--trace` ke `router merge`/`split` | tes CLI + verify.sh + smoke arsip |
 | v0.12.0 | Q28: `enxio audit` laporan deterministik dua visi (`--json`, `--trace`, `audit_hash`) | tes CLI + verify.sh + smoke arsip |
-| v0.12.x (rencana) | Refresh screenshot CLI dengan audit/provenance, fitur lanjutan | capture + docs |
+| v0.12.1 | Screenshot CLI README di-refresh dari arsip v0.12.0 (audit + provenance `--trace`) | capture nyata + smoke arsip |
+| v0.12.x (rencana) | Fitur lanjutan & penyempurnaan pengalaman | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
