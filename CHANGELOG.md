@@ -3,6 +3,16 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.25.0] - 2027-01-02
+
+### Changed
+
+- README CLI screenshot refreshed from the `v0.24.0` release archive
+  (`docs/assets/screenshot-cli.png`, 1460px canvas, ~230 KB): `selfcheck`, `spec plan`,
+  `router simulate`, `vault init` + `vault check`, `capsule verify`, and `doctor --state-dir`.
+  Temp paths normalized to `/tmp/`; alt text and caption updated to match the image and name
+  the v0.24.0 archive. Docs/assets-only increment.
+
 ## [0.24.0] - 2027-01-02
 
 ### Added

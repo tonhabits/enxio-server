@@ -120,6 +120,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.22.0 | Q36: `enxio vault init/check` — vault file 0600, resolusi handle, redaksi nilai secret | tes CLI + verify.sh + smoke arsip |
 | v0.23.0 | Screenshot fleet README di-refresh dari arsip v0.22.0 (header v0.22.0, footer `[O/F/A/H]`, status live) | capture nyata + smoke arsip |
 | v0.24.0 | Q37: `enxio doctor` diagnosa state dir read-only + `doctor_hash` | tes CLI + verify.sh + smoke arsip |
+| v0.25.0 | Screenshot CLI README di-refresh dari arsip v0.24.0 (`vault init/check`, `capsule verify`, `doctor`) + alt text sinkron | capture nyata + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
