@@ -37,6 +37,9 @@ echo "== selfcheck =="
 
 echo "== spec / router / capsule =="
 ./enxio spec validate examples/spec-100tb.json
+./enxio spec validate examples/fleet-specs.json | tee "$TMP/spec-fleet.txt" | grep -q "^specs: 2"
+grep -q "^spec: edge-sg os=linux spec_hash=" "$TMP/spec-fleet.txt"
+./enxio spec validate examples/fleet-specs.json --json | grep -q '"spec_count":2'
 ./enxio spec show examples/spec-100tb.json | grep -q "SIMULATION"
 ./enxio spec plan examples/spec-100tb.json | tee "$TMP/plan.txt" | grep -q "^plan_hash: "
 grep -q "^executed: false" "$TMP/plan.txt"

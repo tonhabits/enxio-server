@@ -3,6 +3,19 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.27.0] - 2027-01-02
+
+### Fixed
+
+- `enxio spec validate <file>` now validates fleet manifests (`{"specs":[...]}`) as documented
+  in `SPEC_HELP`: each spec is validated (errors prefixed with the file path) and the output
+  lists `specs: N` with `spec: <name> os=<os> spec_hash=<hash>` lines plus the SIMULATION
+  claim. Single-spec output is unchanged. New `--json` output:
+  `{"claim_class":"SIMULATION","spec_count":N,"specs":[{"name","os","spec_hash"}],"valid":true}`.
+- `enxio spec show` / `enxio spec plan` on a fleet manifest now fail with an actionable hint
+  (`spec <sub> expects a single spec file (hint: fleet manifests are supported by spec
+  validate, spec quota, and audit)`) instead of a misleading "missing capacity" error.
+
 ## [0.26.0] - 2027-01-02
 
 ### Added

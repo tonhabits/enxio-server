@@ -501,6 +501,75 @@ fn cmd_spec(args: &[String]) -> i32 {
             return 1;
         }
     };
+    if sub == "validate" {
+        let specs = match parse_specs(&value) {
+            Ok(s) => s,
+            Err(e) => {
+                errln!("error: {}: {}", file, e);
+                return 1;
+            }
+        };
+        let mut errors: Vec<String> = Vec::new();
+        for sp in &specs {
+            errors.extend(sp.validate().into_iter().map(|e| format!("{}: {}", file, e)));
+        }
+        if !errors.is_empty() {
+            for e in &errors {
+                errln!("ERROR: {}", e);
+            }
+            return 1;
+        }
+        if json_out {
+            let items: Vec<Value> = specs
+                .iter()
+                .map(|sp| {
+                    Value::obj(vec![
+                        ("name", Value::Str(sp.name.clone())),
+                        ("os", Value::Str(sp.os.as_string())),
+                        ("spec_hash", Value::Str(sp.spec_hash())),
+                    ])
+                })
+                .collect();
+            outln!(
+                "{}",
+                json::stringify(&Value::obj(vec![
+                    ("claim_class", Value::Str("SIMULATION".to_string())),
+                    ("spec_count", Value::Int(specs.len() as i64)),
+                    ("specs", Value::Arr(items)),
+                    ("valid", Value::Bool(true)),
+                ]))
+            );
+            return 0;
+        }
+        let is_fleet = value.as_arr().is_some() || value.get("specs").is_some();
+        outln!("SPEC OK");
+        if !is_fleet && specs.len() == 1 {
+            let spec = &specs[0];
+            outln!("name: {}", spec.name);
+            outln!("claim: {} (virtual quota; no physical capacity claimed)", spec.claim_class());
+            outln!("spec_hash: {}", spec.spec_hash());
+        } else {
+            outln!("specs: {}", specs.len());
+            for sp in &specs {
+                outln!(
+                    "spec: {} os={} spec_hash={}",
+                    sp.name,
+                    sp.os.as_string(),
+                    sp.spec_hash()
+                );
+            }
+            outln!("claim: {} (virtual quota; no physical capacity claimed)", specs[0].claim_class());
+        }
+        return 0;
+    }
+    let is_fleet_manifest = value.as_arr().is_some() || value.get("specs").is_some();
+    if is_fleet_manifest {
+        errln!(
+            "error: {}: spec {} expects a single spec file (hint: fleet manifests are supported by spec validate, spec quota, and audit)",
+            file, sub
+        );
+        return 1;
+    }
     let spec = match VpsSpec::from_json(&value) {
         Ok(s) => s,
         Err(e) => {
@@ -509,20 +578,6 @@ fn cmd_spec(args: &[String]) -> i32 {
         }
     };
     match sub {
-        "validate" => {
-            let errors = spec.validate();
-            if !errors.is_empty() {
-                for e in &errors {
-                    errln!("ERROR: {}", e);
-                }
-                return 1;
-            }
-            outln!("SPEC OK");
-            outln!("name: {}", spec.name);
-            outln!("claim: {} (virtual quota; no physical capacity claimed)", spec.claim_class());
-            outln!("spec_hash: {}", spec.spec_hash());
-            0
-        }
         "show" => {
             let errors = spec.validate();
             if !errors.is_empty() {
@@ -3631,6 +3686,51 @@ mod tests {
             run_cli(&["spec".to_string(), "quota".to_string()]),
             2
         );
+    }
+
+    #[test]
+    fn spec_validate_fleet_cli() {
+        let fleet = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/fleet-specs.json");
+        let single = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-small.json");
+        let spec100 = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        assert_eq!(
+            run_cli(&["spec".to_string(), "validate".to_string(), fleet.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "validate".to_string(),
+                fleet.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["spec".to_string(), "validate".to_string(), single.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "plan".to_string(),
+                fleet.to_string(),
+            ]),
+            1
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "show".to_string(),
+                fleet.to_string(),
+            ]),
+            1
+        );
+        assert_eq!(
+            run_cli(&["spec".to_string(), "validate".to_string(), spec100.to_string()]),
+            0
+        );
+        assert_eq!(run_cli(&["spec".to_string(), "validate".to_string()]), 2);
     }
 
     #[test]
