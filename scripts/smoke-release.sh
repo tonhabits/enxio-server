@@ -104,6 +104,11 @@ unset ENXIO_SECRET_SENTINEL
 if ./enxio capsule run "$CAPDIR" -- >/dev/null 2>&1; then
   echo "capsule run without a command must fail" >&2; exit 1
 fi
+./enxio capsule capabilities > "$TMP/capsule-caps.txt"
+grep -q "^CAPSULE CAPABILITIES" "$TMP/capsule-caps.txt"
+grep -q "^env_scrub: available" "$TMP/capsule-caps.txt"
+grep -q "^capabilities_hash: " "$TMP/capsule-caps.txt"
+./enxio capsule capabilities --json | grep -q '"capabilities_hash"'
 if unshare -rn -- true >/dev/null 2>&1; then
   ./enxio capsule run --net-none "$CAPDIR" -- sh -c 'echo net > net-marker.txt' > "$TMP/capsule-run-net.txt"
   grep -q "^network_isolation: linux user+net namespace via unshare -rn" "$TMP/capsule-run-net.txt"

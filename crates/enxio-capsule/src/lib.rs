@@ -454,6 +454,131 @@ pub const NET_NONE_LABEL: &str =
 pub const NET_HOST_LABEL: &str =
     "none (default-deny is declarative policy only; not kernel-enforced)";
 
+fn probe_net_none_path() -> Result<PathBuf, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let path = find_in_path("unshare")
+            .ok_or_else(|| "`unshare` not found in PATH".to_string())?;
+        let probe = std::process::Command::new(&path)
+            .args(["-rn", "--", "true"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        match probe {
+            Ok(st) if st.success() => Ok(path),
+            Ok(_) => Err(
+                "`unshare -rn` failed (unprivileged user namespaces disabled on this kernel)"
+                    .to_string(),
+            ),
+            Err(e) => Err(format!("spawn unshare: {}", e)),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err("--net-none is only supported on Linux".to_string())
+    }
+}
+
+/// Probe whether the opt-in Linux network namespace (`capsule run --net-none`) works here.
+pub fn net_none_probe() -> Result<(), String> {
+    probe_net_none_path().map(|_| ())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapsuleCapabilities {
+    pub os: String,
+    pub isolation: String,
+    pub env_scrub: bool,
+    pub net_none_available: bool,
+    pub net_none_detail: String,
+    pub cgroups: bool,
+    pub mount_pid_namespaces: bool,
+    pub windows_job_objects: bool,
+    pub capabilities_hash: String,
+}
+
+impl CapsuleCapabilities {
+    fn body_json(&self) -> Value {
+        Value::obj(vec![
+            ("cgroups", Value::Bool(self.cgroups)),
+            ("env_scrub", Value::Bool(self.env_scrub)),
+            ("isolation", Value::Str(self.isolation.clone())),
+            (
+                "mount_pid_namespaces",
+                Value::Bool(self.mount_pid_namespaces),
+            ),
+            ("net_none_available", Value::Bool(self.net_none_available)),
+            ("net_none_detail", Value::Str(self.net_none_detail.clone())),
+            ("os", Value::Str(self.os.clone())),
+            (
+                "reality",
+                Value::Str("CAPABILITY PROBE (local machine; no network, no secrets)".to_string()),
+            ),
+            ("windows_job_objects", Value::Bool(self.windows_job_objects)),
+        ])
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut pairs = match self.body_json() {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push((
+            "capabilities_hash".to_string(),
+            Value::Str(self.capabilities_hash.clone()),
+        ));
+        Value::Obj(pairs.into_iter().collect())
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        out.push_str("CAPSULE CAPABILITIES\n");
+        out.push_str(&format!("os: {}\n", self.os));
+        out.push_str(&format!("isolation: {}\n", self.isolation));
+        out.push_str(&format!(
+            "env_scrub: {}\n",
+            if self.env_scrub { "available" } else { "unavailable" }
+        ));
+        out.push_str(&format!("net_none: {}\n", self.net_none_detail));
+        out.push_str(&format!(
+            "cgroups: {}\n",
+            if self.cgroups { "available" } else { "not implemented" }
+        ));
+        out.push_str(&format!(
+            "mount_pid_namespaces: {}\n",
+            if self.mount_pid_namespaces { "available" } else { "not implemented" }
+        ));
+        out.push_str(&format!(
+            "windows_job_objects: {}\n",
+            if self.windows_job_objects { "available" } else { "not implemented" }
+        ));
+        out.push_str("reality: CAPABILITY PROBE (local machine; no network, no secrets)\n");
+        out.push_str(&format!("capabilities_hash: {}\n", self.capabilities_hash));
+        out
+    }
+}
+
+/// Probe the local isolation capability matrix honestly (no network, no secrets).
+pub fn probe_capabilities() -> CapsuleCapabilities {
+    let (net_none_available, net_none_detail) = match net_none_probe() {
+        Ok(()) => (true, "available (unshare -rn probe OK)".to_string()),
+        Err(reason) => (false, format!("unavailable: {}", reason)),
+    };
+    let mut caps = CapsuleCapabilities {
+        os: std::env::consts::OS.to_string(),
+        isolation: ISOLATION_CLASS.to_string(),
+        env_scrub: true,
+        net_none_available,
+        net_none_detail,
+        cgroups: false,
+        mount_pid_namespaces: false,
+        windows_job_objects: false,
+        capabilities_hash: String::new(),
+    };
+    caps.capabilities_hash = sha256_hex(json::stringify(&caps.body_json()).as_bytes());
+    caps
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapsuleRun {
     pub spec_id: String,
@@ -507,40 +632,14 @@ pub fn run_in_capsule_with(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| program.to_string());
     let unshare_path: Option<PathBuf> = if net_none {
-        #[cfg(target_os = "linux")]
-        {
-            let path = find_in_path("unshare").ok_or_else(|| {
-                "network namespace unavailable: `unshare` not found in PATH (hint: install util-linux or run without --net-none)"
-                    .to_string()
-            })?;
-            let probe = std::process::Command::new(&path)
-                .args(["-rn", "--", "true"])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
-            match probe {
-                Ok(st) if st.success() => {}
-                Ok(_) => {
-                    return Err(
-                        "network namespace unavailable: `unshare -rn` failed (hint: unprivileged user namespaces are disabled on this kernel; run without --net-none)"
-                            .to_string(),
-                    )
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "network namespace unavailable: spawn unshare: {} (hint: install util-linux or run without --net-none)",
-                        e
-                    ))
-                }
+        match probe_net_none_path() {
+            Ok(path) => Some(path),
+            Err(reason) => {
+                return Err(format!(
+                    "network namespace unavailable: {} (hint: install util-linux / enable unprivileged user namespaces, or run without --net-none)",
+                    reason
+                ))
             }
-            Some(path)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            return Err(
-                "--net-none is only supported on Linux (hint: run without --net-none on this OS)"
-                    .to_string(),
-            );
         }
     } else {
         None
@@ -693,6 +792,39 @@ mod tests {
         assert_eq!(bad.exit_code, 3);
         assert_eq!(bad.audit_records, 5);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capabilities_probe_is_honest_and_deterministic() {
+        let a = probe_capabilities();
+        let b = probe_capabilities();
+        assert_eq!(a, b);
+        assert_eq!(a.os, std::env::consts::OS);
+        assert_eq!(a.isolation, ISOLATION_CLASS);
+        assert!(a.env_scrub);
+        assert!(!a.cgroups);
+        assert!(!a.mount_pid_namespaces);
+        assert!(!a.windows_job_objects);
+        assert!(a
+            .net_none_detail
+            .starts_with(if a.net_none_available { "available" } else { "unavailable" }));
+        let body = match a.body_json() {
+            Value::Obj(m) => Value::Obj(m),
+            _ => unreachable!(),
+        };
+        let expected = sha256_hex(json::stringify(&body).as_bytes());
+        assert_eq!(a.capabilities_hash, expected);
+        let doc = a.to_json();
+        assert_eq!(
+            doc.get("capabilities_hash").and_then(|v| v.as_str()),
+            Some(a.capabilities_hash.as_str())
+        );
+        assert_eq!(doc.get("env_scrub"), Some(&Value::Bool(true)));
+        assert_eq!(doc.get("cgroups"), Some(&Value::Bool(false)));
+        let rendered = a.render();
+        assert!(rendered.starts_with("CAPSULE CAPABILITIES\n"));
+        assert!(rendered.contains("reality: CAPABILITY PROBE"));
+        assert!(rendered.contains(&format!("capabilities_hash: {}\n", a.capabilities_hash)));
     }
 
     #[test]
