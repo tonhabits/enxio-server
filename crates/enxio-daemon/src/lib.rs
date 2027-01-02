@@ -59,6 +59,7 @@ USAGE:
   enxio trace export <file> [--json]
   enxio trace append <file> --kind <kind> --payload <payload>
   enxio bench [--count <n>] [--json]
+  enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -178,6 +179,16 @@ Deterministic large-fleet benchmark: generates n specs and n opt-in router nodes
 fleet_hash, quota_hash, inventory_attestation, plan_steps, deterministic, elapsed_ms.
 ";
 
+pub const AUDIT_HELP: &str = "\
+usage: enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
+
+Deterministic fleet audit report: validates the spec (or fleet manifest) and the
+opt-in inventory, aggregates quota (100 TB cap), spec_hash/fleet_hash, inventory
+node counts, opt-in nodes, attestation, and (with --trace) the proof trace head
+and record count. Prints a human summary or canonical JSON with audit_hash.
+Exits 1 when the spec, inventory, or trace is invalid.
+";
+
 fn subcommand_help(name: &str) -> Option<&'static str> {
     match name {
         "spec" => Some(SPEC_HELP),
@@ -187,6 +198,7 @@ fn subcommand_help(name: &str) -> Option<&'static str> {
         "daemon" => Some(DAEMON_HELP),
         "vm" => Some(VM_HELP),
         "bench" => Some(BENCH_HELP),
+        "audit" => Some(AUDIT_HELP),
         _ => None,
     }
 }
@@ -260,6 +272,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         "router" => cmd_router(&argv[1..]),
         "trace" => cmd_trace(&argv[1..]),
         "bench" => cmd_bench(&argv[1..]),
+        "audit" => cmd_audit(&argv[1..]),
         "daemon" => cmd_daemon(&argv[1..]),
         "vm" => cmd_vm(&argv[1..]),
         other => {
@@ -1321,6 +1334,140 @@ fn cmd_trace(args: &[String]) -> i32 {
     }
 }
 
+fn cmd_audit(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", AUDIT_HELP);
+        return 0;
+    }
+    let pos = positionals(args, &["--trace"]);
+    if pos.len() < 2 {
+        errln!("error: audit requires <spec.json> <inventory.json> [--trace <file>] [--json]");
+        return 2;
+    }
+    let trace_path = flag_value(args, "--trace");
+    if args.iter().any(|a| a == "--trace") && trace_path.is_none() {
+        errln!("error: --trace requires a file path");
+        return 2;
+    }
+    let json_out = args.iter().any(|a| a == "--json");
+    let spec_value = match read_json(&pos[0]) {
+        Ok(v) => v,
+        Err(e) => {
+            errln!("error: {}", e);
+            return 1;
+        }
+    };
+    let specs = match parse_specs(&spec_value) {
+        Ok(s) => s,
+        Err(e) => {
+            errln!("error: {}: {}", pos[0], e);
+            return 1;
+        }
+    };
+    let mut spec_errors: Vec<String> = Vec::new();
+    for sp in &specs {
+        spec_errors.extend(sp.validate().into_iter().map(|e| format!("{}: {}", pos[0], e)));
+    }
+    if !spec_errors.is_empty() {
+        for e in &spec_errors {
+            errln!("ERROR: {}", e);
+        }
+        return 1;
+    }
+    let inv = match load_inventory(&pos[1]) {
+        Ok(i) => i,
+        Err(e) => {
+            errln!("error: {}", e);
+            return 1;
+        }
+    };
+    let inv_errors = inv.validate();
+    if !inv_errors.is_empty() {
+        for e in &inv_errors {
+            errln!("ERROR: {}", e);
+        }
+        return 1;
+    }
+    let quota = fleet_quota(&specs);
+    let first = &specs[0];
+    let active = inv.nodes.iter().filter(|n| n.status == "active").count();
+    let idle = inv.nodes.iter().filter(|n| n.status == "idle").count();
+    let retired = inv.nodes.iter().filter(|n| n.status == "retired").count();
+    let opt_in = inv.nodes.iter().filter(|n| n.consent.opt_in).count();
+    let attestation = inv.attestation();
+    let (trace_records, trace_head, trace_valid) = match &trace_path {
+        Some(path) => {
+            let text = match fs::read_to_string(path) {
+                Ok(t) => t,
+                Err(e) => {
+                    errln!("error: read {}: {} (hint: check the path and that the file exists)", path, e);
+                    return 1;
+                }
+            };
+            let trace = match ProofTrace::from_text(&text) {
+                Ok(t) => t,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            match trace.verify() {
+                Ok(_) => (trace.records.len(), trace.head(), true),
+                Err(e) => {
+                    errln!("TRACE INVALID: {}", e);
+                    return 1;
+                }
+            }
+        }
+        None => (0, String::new(), false),
+    };
+    let trace_present = trace_path.is_some();
+    let body = Value::obj(vec![
+        ("fleet_hash", Value::Str(quota.fleet_hash.clone())),
+        ("inventory_attestation", Value::Str(attestation.clone())),
+        ("inventory_nodes", Value::Int(inv.nodes.len() as i64)),
+        ("inventory_opt_in", Value::Int(opt_in as i64)),
+        ("inventory_status", Value::obj(vec![
+            ("active", Value::Int(active as i64)),
+            ("idle", Value::Int(idle as i64)),
+            ("retired", Value::Int(retired as i64)),
+        ])),
+        ("quota_over_target", Value::Bool(quota.over_target)),
+        ("reality", Value::Str("SIMULATION".to_string())),
+        ("spec_count", Value::Int(specs.len() as i64)),
+        ("spec_hash", Value::Str(first.spec_hash())),
+        ("spec_name", Value::Str(first.name.clone())),
+        ("trace_head", Value::Str(trace_head.clone())),
+        ("trace_present", Value::Bool(trace_present)),
+        ("trace_records", Value::Int(trace_records as i64)),
+        ("trace_valid", Value::Bool(trace_valid)),
+    ]);
+    let audit_hash = sha256_hex(json::stringify(&body).as_bytes());
+    if json_out {
+        let mut pairs = match body {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("audit_hash".to_string(), Value::Str(audit_hash.clone())));
+        outln!("{}", json::stringify(&Value::Obj(pairs.into_iter().collect())));
+        return 0;
+    }
+    outln!("AUDIT REPORT");
+    outln!("spec: {} ({} specs) os={} claim={}", first.name, specs.len(), first.os.as_string(), first.claim_class());
+    outln!("spec_hash: {}", first.spec_hash());
+    outln!("fleet_hash: {}", quota.fleet_hash);
+    outln!("quota: disk={} GB ram={} GB vram={} GB nvme={} GB over_target={}", quota.quota.disk_gb, quota.quota.ram_gb, quota.quota.vram_gb, quota.quota.nvme_gb, quota.over_target);
+    outln!("inventory: {} nodes (active={} idle={} retired={}) opt_in={}", inv.nodes.len(), active, idle, retired, opt_in);
+    outln!("attestation: {}", attestation);
+    match &trace_path {
+        Some(path) => outln!("trace: OK records={} head={} file={}", trace_records, trace_head, path),
+        None => outln!("trace: absent (pass --trace <file> to include the proof trace)"),
+    }
+    outln!("reality: SIMULATION (descriptive report; no network probe, no secrets)");
+    outln!("audit_hash: {}", audit_hash);
+    0
+}
+
 fn cmd_bench(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print!("{}", BENCH_HELP);
@@ -2343,8 +2490,89 @@ mod tests {
     }
 
     #[test]
+    fn audit_cli() {
+        let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        assert_eq!(
+            run_cli(&["audit".to_string(), spec.to_string(), inv.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                inv.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        let dir = std::env::temp_dir().join(format!("enxio-audit-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let trace = dir.join("t.trace");
+        let t = trace.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                t.clone(),
+                "--kind".to_string(),
+                "audit".to_string(),
+                "--payload".to_string(),
+                "x".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                inv.to_string(),
+                "--trace".to_string(),
+                t.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                inv.to_string(),
+                "--trace".to_string(),
+                t.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        let tampered = dir.join("bad.trace");
+        fs::write(&tampered, fs::read_to_string(&trace).unwrap().replacen("audit", "tampered", 1)).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                inv.to_string(),
+                "--trace".to_string(),
+                tampered.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                inv.to_string(),
+                "--trace".to_string(),
+            ]),
+            2
+        );
+        assert_eq!(run_cli(&["audit".to_string(), spec.to_string()]), 2);
+        assert_eq!(run_cli(&["audit".to_string(), "--help".to_string()]), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn subcommand_help_cli() {
-        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench"] {
+        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench", "audit"] {
             assert_eq!(
                 run_cli(&[cmd.to_string(), "--help".to_string()]),
                 0,

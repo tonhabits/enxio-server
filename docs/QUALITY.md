@@ -35,6 +35,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q25 | Navigasi keyboard langsung di GUI (lompat ke view tertentu tanpa siklus) | DONE | v0.9.0: `O` overview, `F` fleet, `H` help di X11 + Win32 (selain `Tab`), helper `page_for_key` + tes unit, help view & footer menyebut shortcut, APP_USAGE/README diperbarui |
 | Q26 | Status bar/footer dinamis di GUI: status daemon + verifikasi trace terkini | DONE | v0.10.0: `status_line(state_dir)` (`daemon=ok tick=N`, `trace=OK(n)`/`INVALID`/`PARSE_ERROR`/`none`, field disanitasi ASCII) + `footer_line(status)` digambar di X11 & Win32 tiap redraw/auto-refresh; tes unit (absent, live, tamper) |
 | Q27 | Provenance bawaan untuk mutasi: reconfigure/rollback/merge/split mencatat `diff_hash` ke proof trace | DONE | v0.11.0: flag `--trace <file>` pada `router reconfigure` (kind `reconfigure`) dan `router rollback` (kind `rollback`); v0.11.1: juga `router merge` (kind `merge`) dan `router split` (kind `split`); chain lama diverifikasi dulu (tamper → rc=1, tidak menulis output), tulis atomik, `--dry-run` tidak menulis trace, `--trace` tanpa nilai rc=2; tes CLI + verify.sh + smoke arsip |
+| Q28 | Laporan audit armada deterministik lintas dua visi (spec + inventory + attestation + trace) | DONE | v0.12.0: `enxio audit <spec> <inventory> [--trace <file>] [--json]` — spec_hash/fleet_hash, kuota cap 100 TB, jumlah node per status, opt-in, attestation, trace valid/records/head, `audit_hash` SHA-256, `reality=SIMULATION`; exit 1 untuk spec/inventory/trace invalid; tes CLI + verify.sh + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -92,7 +93,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.10.1 | Screenshot fleet README di-refresh dari arsip v0.10.0 (footer status bar dinamis) | capture nyata + smoke arsip |
 | v0.11.0 | Q27: provenance `--trace` pada reconfigure/rollback (diff_hash ke proof trace) | tes CLI + verify.sh + smoke arsip |
 | v0.11.1 | Perluas provenance `--trace` ke `router merge`/`split` | tes CLI + verify.sh + smoke arsip |
-| v0.11.x (rencana) | Fitur inti lanjutan (`spec` drift / audit ringkasan) | tes + docs |
+| v0.12.0 | Q28: `enxio audit` laporan deterministik dua visi (`--json`, `--trace`, `audit_hash`) | tes CLI + verify.sh + smoke arsip |
+| v0.12.x (rencana) | Refresh screenshot CLI dengan audit/provenance, fitur lanjutan | capture + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)

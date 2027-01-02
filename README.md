@@ -183,6 +183,9 @@ target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-c
 # Large-fleet benchmark (Q19): 120 specs + 120 router nodes, deterministic hashes
 target/debug/enxio bench --count 120 --json
 
+# Fleet audit report (both visions in one deterministic report)
+target/debug/enxio audit examples/spec-100tb.json examples/router-inventory.json --json
+
 # Proof trace (CSTLR-CPM): verify, export for PR review, append
 target/debug/enxio trace export /tmp/enxio-state/daemon.trace --json
 target/debug/enxio trace append /tmp/review.trace --kind review --payload 'pr=1'
