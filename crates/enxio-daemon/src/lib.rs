@@ -16,7 +16,7 @@ macro_rules! errln {
     }};
 }
 
-use enxio_capsule::{append_audit, materialize, verify_materialized, CapsuleSpec};
+use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, verify_materialized, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
@@ -45,7 +45,7 @@ USAGE:
   enxio spec diff <from> <to> [--json]
   enxio spec quota <file> [<file> ...] [--json]
   enxio spec plan <file> [--json]
-  enxio capsule plan <file> [--check <host>] [--check-port <port>]
+  enxio capsule plan <file> [--check <host>] [--check-port <port>] [--json]
   enxio capsule materialize <file> --root <dir>
   enxio capsule verify <dir> [--json]
   enxio router verify <manifest>
@@ -102,8 +102,9 @@ Examples:
 pub const CAPSULE_HELP: &str = "\
 usage: enxio capsule <subcommand> [args]
 
-  plan <file> [--check <host>] [--check-port <port>]
-                               default-deny allowlist policy check (descriptive)
+  plan <file> [--check <host>] [--check-port <port>] [--json]
+                               default-deny allowlist policy check (descriptive);
+                               --json adds canonical policy plan + policy_hash
   materialize <file> --root <dir>
                                write the capsule directory + audit trace (directory+policy isolation)
   verify <capsule-dir> [--json]
@@ -613,17 +614,14 @@ fn cmd_capsule(args: &[String]) -> i32 {
     }
     match sub {
         "plan" => {
-            outln!("CAPSULE OK");
-            outln!("id: {}", spec.id);
-            outln!("fingerprint: {}", spec.fingerprint());
-            outln!("network_policy: default-deny, allowlist={}", spec.allowlist.join(","));
-            outln!("egress_ports: {:?}", spec.egress_ports);
-            outln!("limits: memory_mb={} disk_mb={} cpu_permille={}", spec.max_memory_mb, spec.max_disk_mb, spec.cpu_quota_permille);
-            outln!("isolation: {}", enxio_capsule::ISOLATION_CLASS);
-            if let Some(host) = flag_value(&args[1..], "--check") {
-                let allowed = spec.network_allowed(&host);
-                outln!("check {}: {}", host, if allowed { "ALLOW" } else { "DENY" });
+            let json_out = args.iter().any(|a| a == "--json");
+            let mut checks: Vec<(String, bool)> = Vec::new();
+            let host_check = flag_value(&args[1..], "--check");
+            if let Some(host) = &host_check {
+                let allowed = spec.network_allowed(host);
+                checks.push((format!("host:{}", host), allowed));
             }
+            let mut port_check: Option<(u16, bool)> = None;
             if let Some(port_raw) = flag_value(&args[1..], "--check-port") {
                 let port: u16 = match port_raw.parse() {
                     Ok(p) if p > 0 => p,
@@ -633,7 +631,30 @@ fn cmd_capsule(args: &[String]) -> i32 {
                     }
                 };
                 let allowed = spec.port_allowed(port);
+                checks.push((format!("port:{}", port), allowed));
+                port_check = Some((port, allowed));
+            }
+            if json_out {
+                outln!("{}", json::stringify(&capsule_plan_json(&spec, &checks)));
+                return 0;
+            }
+            outln!("CAPSULE OK");
+            outln!("id: {}", spec.id);
+            outln!("fingerprint: {}", spec.fingerprint());
+            outln!("network_policy: default-deny, allowlist={}", spec.allowlist.join(","));
+            outln!("egress_ports: {:?}", spec.egress_ports);
+            outln!("limits: memory_mb={} disk_mb={} cpu_permille={}", spec.max_memory_mb, spec.max_disk_mb, spec.cpu_quota_permille);
+            outln!("isolation: {}", enxio_capsule::ISOLATION_CLASS);
+            if let Some(host) = &host_check {
+                let allowed = spec.network_allowed(host);
+                outln!("check {}: {}", host, if allowed { "ALLOW" } else { "DENY" });
+            }
+            if let Some((port, allowed)) = port_check {
                 outln!("check-port {}: {}", port, if allowed { "ALLOW" } else { "DENY" });
+            }
+            let plan = capsule_plan_json(&spec, &checks);
+            if let Some(hash) = plan.get("policy_hash").and_then(|x| x.as_str()) {
+                outln!("policy_hash: {}", hash);
             }
             0
         }
@@ -3936,6 +3957,46 @@ mod tests {
         assert_eq!(run_launcher(&["--version".to_string()]), 0);
         assert_eq!(run_launcher(&["--help".to_string()]), 0);
         assert_eq!(run_launcher(&["bogus".to_string()]), 2);
+    }
+
+    #[test]
+    fn capsule_plan_json_cli() {
+        let cap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/capsule.json");
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "plan".to_string(), cap.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "plan".to_string(),
+                cap.to_string(),
+                "--check".to_string(),
+                "api.example.com".to_string(),
+                "--check-port".to_string(),
+                "443".to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "plan".to_string(),
+                cap.to_string(),
+                "--check-port".to_string(),
+                "0".to_string(),
+            ]),
+            2
+        );
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "plan".to_string(),
+                "/nonexistent-capsule.json".to_string(),
+            ]),
+            1
+        );
     }
 
     #[test]

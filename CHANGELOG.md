@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.26.0] - 2027-01-02
+
+### Added
+
+- `enxio capsule plan <file> [--check <host>] [--check-port <port>] [--json]`: canonical JSON
+  policy plan via `enxio_capsule::plan_json` — allowlist, egress ports, limits, isolation
+  class, `network_default=deny`, `claim_class=SIMULATION`, `fingerprint`, optional `checks`
+  (`{"allowed":bool,"target":"host:..."|"port:..."}`), `reality`, and `policy_hash`
+  (SHA-256 of the canonical body, includes the checks). Human `capsule plan` output keeps
+  its lines and now ends with `policy_hash: …`.
+
 ## [0.25.0] - 2027-01-02
 
 ### Changed

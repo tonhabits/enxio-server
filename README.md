@@ -199,7 +199,7 @@ target/debug/enxio router reconfigure examples/router-inventory.json examples/re
 target/debug/enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out /tmp/changed.json --trace /tmp/review.trace
 
 # Capsule (isolated virtual env)
-target/debug/enxio capsule plan examples/capsule.json --check api.example.com
+target/debug/enxio capsule plan examples/capsule.json --check api.example.com --check-port 443 --json
 target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-caps
 # Verify a materialized capsule dir (fingerprint, default-deny, work dir, audit trace)
 target/debug/enxio capsule verify /tmp/enxio-caps/capsules/<fingerprint> --json
