@@ -76,6 +76,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.20.0] Connector trait + offline `MockLoopbackConnector`; `enxio router simulate` with `simulation_hash` — Q35.
 - [DONE v0.21.0] README CLI screenshot refreshed from the v0.20.0 archive (router simulate, vault refs, capsule verify, audit --state-dir).
 - [DONE v0.22.0] Vault file format (0600) + `enxio vault init` / `enxio vault check` reference resolution with redaction — Q36.
+- [DONE v0.23.0] README fleet-view screenshot refreshed from the v0.22.0 archive (current header + `[O/F/A/H]` footer).
 - [NEXT] Capsule execution hardening / further primary features.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
