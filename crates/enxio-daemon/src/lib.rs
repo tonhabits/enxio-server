@@ -2218,7 +2218,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let bad = dir.join("bad.json");
-        fs::write(&bad, r#"{"nodes":[]}"#).unwrap();
+        fs::write(&bad, r#"{"nodes":[{"id":"x"}]}"#).unwrap();
         assert_eq!(
             run_cli(&[
                 "router".to_string(),
