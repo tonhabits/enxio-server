@@ -1338,6 +1338,42 @@ fn cmd_trace(args: &[String]) -> i32 {
     }
 }
 
+/// Canonical audit report body shared by `enxio audit` and `enxio-app`.
+/// `trace` is `Some((records, head))` only when a proof trace is present and valid.
+pub fn audit_body(specs: &[VpsSpec], inv: &Inventory, trace: Option<(usize, String)>) -> Value {
+    let quota = fleet_quota(specs);
+    let first = &specs[0];
+    let active = inv.nodes.iter().filter(|n| n.status == "active").count();
+    let idle = inv.nodes.iter().filter(|n| n.status == "idle").count();
+    let retired = inv.nodes.iter().filter(|n| n.status == "retired").count();
+    let opt_in = inv.nodes.iter().filter(|n| n.consent.opt_in).count();
+    let attestation = inv.attestation();
+    let (trace_present, trace_records, trace_head, trace_valid) = match trace {
+        Some((records, head)) => (true, records, head, true),
+        None => (false, 0, String::new(), false),
+    };
+    Value::obj(vec![
+        ("fleet_hash", Value::Str(quota.fleet_hash.clone())),
+        ("inventory_attestation", Value::Str(attestation)),
+        ("inventory_nodes", Value::Int(inv.nodes.len() as i64)),
+        ("inventory_opt_in", Value::Int(opt_in as i64)),
+        ("inventory_status", Value::obj(vec![
+            ("active", Value::Int(active as i64)),
+            ("idle", Value::Int(idle as i64)),
+            ("retired", Value::Int(retired as i64)),
+        ])),
+        ("quota_over_target", Value::Bool(quota.over_target)),
+        ("reality", Value::Str("SIMULATION".to_string())),
+        ("spec_count", Value::Int(specs.len() as i64)),
+        ("spec_hash", Value::Str(first.spec_hash())),
+        ("spec_name", Value::Str(first.name.clone())),
+        ("trace_head", Value::Str(trace_head)),
+        ("trace_present", Value::Bool(trace_present)),
+        ("trace_records", Value::Int(trace_records as i64)),
+        ("trace_valid", Value::Bool(trace_valid)),
+    ])
+}
+
 fn cmd_audit(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print!("{}", AUDIT_HELP);
@@ -1461,26 +1497,12 @@ fn cmd_audit(args: &[String]) -> i32 {
         None => (0, String::new(), false),
     };
     let trace_present = trace_path.is_some();
-    let body = Value::obj(vec![
-        ("fleet_hash", Value::Str(quota.fleet_hash.clone())),
-        ("inventory_attestation", Value::Str(attestation.clone())),
-        ("inventory_nodes", Value::Int(inv.nodes.len() as i64)),
-        ("inventory_opt_in", Value::Int(opt_in as i64)),
-        ("inventory_status", Value::obj(vec![
-            ("active", Value::Int(active as i64)),
-            ("idle", Value::Int(idle as i64)),
-            ("retired", Value::Int(retired as i64)),
-        ])),
-        ("quota_over_target", Value::Bool(quota.over_target)),
-        ("reality", Value::Str("SIMULATION".to_string())),
-        ("spec_count", Value::Int(specs.len() as i64)),
-        ("spec_hash", Value::Str(first.spec_hash())),
-        ("spec_name", Value::Str(first.name.clone())),
-        ("trace_head", Value::Str(trace_head.clone())),
-        ("trace_present", Value::Bool(trace_present)),
-        ("trace_records", Value::Int(trace_records as i64)),
-        ("trace_valid", Value::Bool(trace_valid)),
-    ]);
+    let trace_input = if trace_present {
+        Some((trace_records, trace_head.clone()))
+    } else {
+        None
+    };
+    let body = audit_body(&specs, &inv, trace_input);
     let audit_hash = sha256_hex(json::stringify(&body).as_bytes());
     if json_out {
         let mut pairs = match body {

@@ -51,19 +51,21 @@ window behind it:
   and icons for your user with `scripts/install-desktop.sh` (creates
   `~/.local/share/applications/enxio-app.desktop` + hicolor icons + `~/.local/bin` binaries).
   Errors are logged to `~/.enxio/logs/enxio-app.log` and printed to stderr.
-- **Keys:** `Tab` switch view (overview / fleet / help) or jump directly with `O` / `F` / `H`,
-  `T` toggle dark/light theme, `+` / `-`
+- **Keys:** `Tab` switch view (overview / fleet / audit / help) or jump directly with
+  `O` / `F` / `A` / `H`, `T` toggle dark/light theme, `+` / `-`
   change text size (small/normal/large), `R` refresh, `Q` / `Esc` quit. Theme and text size
   are saved to `~/.enxio/ui.json`. The dashboard auto-refreshes every 2 s and shows daemon
   heartbeat, audit trace status, and both vision summaries; the footer shows a live status
   (`daemon=ok tick=N  trace=OK(records)` or `daemon=absent  trace=none`); the **fleet view** reads
   `spec.json` + `inventory.json` from the state dir and shows capacity, quota (100 TB cap),
   ports, `spec_hash`, `fleet_hash`, node counts by status, attestation, and nodes with tags;
+  the **audit view** reads `spec.json` + `inventory.json` + `daemon.trace` and prints the
+  full hashes plus an `audit_hash` identical to `enxio audit --state-dir <dir> --json`;
   the help view lists keys, vision summaries, tools, and log/prefs paths.
 - **Modes:** `enxio-app` (GUI when a display is available), `--gui`,
-  `--theme dark|light`, `--font-scale 0|1|2`, `--page overview|fleet|help`,
-  `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame; `--page fleet`
-  or `--page help` selects the view), `--tui`
+  `--theme dark|light`, `--font-scale 0|1|2`, `--page overview|fleet|audit|help`,
+  `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame; `--page fleet`,
+  `--page audit`, or `--page help` selects the view), `--tui`
   (interactive terminal), `--version`, `--help`.
 - **Icons:** `assets/icons/` — `enxio.ico` (16–256 px), `enxio-{32,64,128,256,512}.png`.
 - **Version manager:** `enxio vm` / `enxio-launcher` (see below) manages installed versions
@@ -82,8 +84,8 @@ glyphs, keys and both visions listed, log/prefs paths.*
 
 ![ENXIO-SERVER desktop GUI — fleet view](docs/assets/screenshot-gui-fleet.png)
 
-*The **fleet view** (`--page fleet`, `Tab` cycles overview → fleet → help; `O`/`F`/`H` jump
-directly), captured from the `v0.10.0` release archive under Xvfb with `spec-100tb.json` +
+*The **fleet view** (`--page fleet`; `Tab` now cycles overview → fleet → audit → help and
+`O`/`F`/`A`/`H` jump directly), captured from the `v0.10.0` release archive under Xvfb with `spec-100tb.json` +
 `router-inventory.json` in the state dir: spec/OS/claim class, capacity and 100 TB-capped
 quota, ports, `spec_hash`, `fleet_hash`, node counts by status, attestation, nodes with tags,
 the explicit `SIMULATION` reality line, and the live footer

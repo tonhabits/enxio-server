@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.13.0"
+version = "0.13.1"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/tonhabits/enxio-server"
@@ -19,6 +19,7 @@ authors = ["Mulyonoic Press Inc"]
 enxio-core = { path = "crates/enxio-core" }
 enxio-capsule = { path = "crates/enxio-capsule" }
 enxio-router = { path = "crates/enxio-router" }
+enxio-daemon = { path = "crates/enxio-daemon" }
 
 [profile.release]
 opt-level = "s"
