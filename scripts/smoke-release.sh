@@ -94,6 +94,11 @@ grep -q "inventory: 2 nodes" "$TMP/app-fleet.txt"
 grep -q '"trace_valid":true' "$TMP/audit-daemon.json"
 grep -q '"trace_records":2' "$TMP/audit-daemon.json"
 ./enxio audit --state-dir "$TMP/state" | grep -q "^trace: OK records=2 head="
+./enxio-app --once --page audit --state-dir "$TMP/state" | tee "$TMP/app-audit.txt" | grep -q "ENXIO-SERVER - audit view"
+grep -q "trace    : OK records=2 head=" "$TMP/app-audit.txt"
+APP_HASH="$(awk '/^audit    : /{print $3}' "$TMP/app-audit.txt")"
+[ -n "$APP_HASH" ] || { echo "app audit view missing audit_hash" >&2; exit 1; }
+grep -q "\"audit_hash\":\"$APP_HASH\"" "$TMP/audit-daemon.json"
 
 echo "== desktop GUI smoke =="
 if command -v xvfb-run >/dev/null 2>&1; then
@@ -106,6 +111,9 @@ if command -v xvfb-run >/dev/null 2>&1; then
   GUI_FLEET="$(xvfb-run -a ./enxio-app --gui --page fleet --gui-exit-after-ms 1500 --state-dir "$TMP/state")"
   echo "$GUI_FLEET"
   echo "$GUI_FLEET" | grep -q "page=fleet"
+  GUI_AUDIT="$(xvfb-run -a ./enxio-app --gui --page audit --gui-exit-after-ms 1500 --state-dir "$TMP/state")"
+  echo "$GUI_AUDIT"
+  echo "$GUI_AUDIT" | grep -q "page=audit"
   echo "gui smoke ok"
 else
   echo "xvfb-run not available; skipping GUI smoke"

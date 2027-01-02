@@ -63,7 +63,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.12.0] `enxio audit` cross-vision deterministic report — Q28.
 - [DONE v0.12.1] README CLI screenshot refreshed from the v0.12.0 archive.
 - [DONE v0.13.0] `enxio audit --state-dir <dir>` (auto `daemon.trace`) — Q29.
-- [NEXT] Audit view in `enxio-app` (fleet/spec views, trace browser), optional WebGL2/WASM panel.
+- [DONE v0.13.1] Audit view in `enxio-app` (`--page audit`, `A` key, audit_hash matches CLI) — Q30.
+- [NEXT] Screenshot audit view for README; optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

@@ -30,8 +30,8 @@ enxio-app — ENXIO-SERVER dashboard
 
 USAGE:
   enxio-app [--gui] [--state-dir <dir>] [--theme dark|light] [--font-scale 0..2]
-            [--page overview|fleet|help] [--gui-exit-after-ms <ms>]
-  enxio-app --once [--state-dir <dir>] [--page overview|fleet|help]
+            [--page overview|fleet|audit|help] [--gui-exit-after-ms <ms>]
+  enxio-app --once [--state-dir <dir>] [--page overview|fleet|audit|help]
   enxio-app --tui [--state-dir <dir>]
   enxio-app --version
   enxio-app --help
@@ -39,16 +39,16 @@ USAGE:
 MODES:
   --gui                   native desktop window (Linux X11 / Windows Win32); default when
                           a display is available (always default on Windows)
-  --once                  print one deterministic text frame (overview, fleet, or help
-                          with --page) and exit (CI/smoke)
+  --once                  print one deterministic text frame (overview, fleet, audit,
+                          or help with --page) and exit (CI/smoke)
   --tui                   interactive terminal dashboard ([r] refresh, [q] quit)
   --gui-exit-after-ms N   close the GUI window automatically after N ms (smoke tests)
   --theme dark|light      color theme (saved to ~/.enxio/ui.json when toggled with T)
   --font-scale 0|1|2      small / normal / large text (also +/- keys)
-  --page overview|fleet|help  initial view (Tab cycles overview -> fleet -> help;
-                              keys O / F / H jump directly)
+  --page overview|fleet|audit|help  initial view (Tab cycles overview -> fleet ->
+                              audit -> help; keys O / F / A / H jump directly)
 
-KEYS (GUI): Tab view | O/F/H overview/fleet/help | T theme | +/- text size | R refresh | Q / Esc quit
+KEYS (GUI): Tab view | O/F/A/H overview/fleet/audit/help | T theme | +/- text size | R refresh | Q / Esc quit
 
 Logs: ~/.enxio/logs/enxio-app.log (override home with ENXIO_HOME).
 ";
@@ -118,11 +118,12 @@ pub fn cycle_font_scale(scale: u32, delta: i32) -> u32 {
     (scale as i32 + delta).clamp(0, 2) as u32
 }
 
-/// Direct view shortcuts: O = overview, F = fleet, H = help (case-insensitive).
+/// Direct view shortcuts: O = overview, F = fleet, A = audit, H = help (case-insensitive).
 pub fn page_for_key(key: char) -> Option<&'static str> {
     match key.to_ascii_lowercase() {
         'o' => Some("overview"),
         'f' => Some("fleet"),
+        'a' => Some("audit"),
         'h' => Some("help"),
         _ => None,
     }
@@ -131,7 +132,8 @@ pub fn page_for_key(key: char) -> Option<&'static str> {
 pub fn next_page(page: &str) -> String {
     match page {
         "overview" => "fleet".to_string(),
-        "fleet" => "help".to_string(),
+        "fleet" => "audit".to_string(),
+        "audit" => "help".to_string(),
         _ => "overview".to_string(),
     }
 }
@@ -140,9 +142,10 @@ pub fn help_lines() -> Vec<String> {
     vec![
         "ENXIO-SERVER - help & about".to_string(),
         "Keys : Tab switch view | T theme | +/- text size | R refresh | Q/Esc quit".to_string(),
-        "Jump : O overview | F fleet | H help (same as Tab cycle)".to_string(),
-        "View : Tab cycles overview (daemon heartbeat + audit trace) -> fleet -> help".to_string(),
+        "Jump : O overview | F fleet | A audit | H help (same as Tab cycle)".to_string(),
+        "View : Tab cycles overview (daemon + trace) -> fleet -> audit -> help".to_string(),
         "Fleet: spec.json + inventory.json in state dir -> capacity, quota, ports, nodes, attest".to_string(),
+        "Audit: spec.json + inventory.json + daemon.trace -> audit_hash (same as CLI audit)".to_string(),
         "V1   : Exodus Router - opt-in VPS inventory, manifests, capsules".to_string(),
         "V2   : Engineered VPS - declarative capacity/OS/ports, 100 TB cap, SIMULATION".to_string(),
         "Core : deterministic zero-LLM, SHA-256 proof trace, FAKTA vs SIMULASI".to_string(),
@@ -248,10 +251,132 @@ pub fn fleet_lines(state_dir: &Path) -> Vec<String> {
     lines
 }
 
+/// Audit view: deterministic cross-vision report from the state dir
+/// (`spec.json` + `inventory.json` + optional `daemon.trace`). Its `audit_hash`
+/// is identical to `enxio audit --state-dir <dir> --json`. Read-only.
+pub fn audit_lines(state_dir: &Path) -> Vec<String> {
+    let mut lines = vec!["ENXIO-SERVER - audit view".to_string()];
+    let specs = match read_state_json(state_dir, "spec.json")
+        .map(|v| enxio_core::spec::parse_specs(&v))
+    {
+        Some(Ok(specs)) => {
+            let errors: Vec<String> = specs.iter().flat_map(|s| s.validate()).collect();
+            if errors.is_empty() {
+                let quota = enxio_core::spec::fleet_quota(&specs);
+                let first = &specs[0];
+                lines.push(format!(
+                    "spec     : {} ({} specs) os={} claim={}",
+                    first.name,
+                    specs.len(),
+                    first.os.as_string(),
+                    first.claim_class()
+                ));
+                lines.push(format!("spec_hash: {}", first.spec_hash()));
+                lines.push(format!("fleet    : {}", quota.fleet_hash));
+                lines.push(format!(
+                    "quota    : disk={} GB ram={} GB vram={} GB nvme={} GB over_target={}",
+                    quota.quota.disk_gb,
+                    quota.quota.ram_gb,
+                    quota.quota.vram_gb,
+                    quota.quota.nvme_gb,
+                    quota.over_target
+                ));
+                Some(specs)
+            } else {
+                lines.push(format!("spec     : invalid ({})", errors[0]));
+                None
+            }
+        }
+        Some(Err(e)) => {
+            lines.push(format!("spec     : invalid ({})", e));
+            None
+        }
+        None => {
+            lines.push("spec     : no spec.json in state dir (copy a spec there to audit)".to_string());
+            None
+        }
+    };
+    let inventory = match read_state_json(state_dir, "inventory.json")
+        .map(|v| enxio_router::Inventory::from_json(&v))
+    {
+        Some(Ok(inv)) => {
+            let errors = inv.validate();
+            if errors.is_empty() {
+                let active = inv.nodes.iter().filter(|n| n.status == "active").count();
+                let idle = inv.nodes.iter().filter(|n| n.status == "idle").count();
+                let retired = inv.nodes.iter().filter(|n| n.status == "retired").count();
+                let opt_in = inv.nodes.iter().filter(|n| n.consent.opt_in).count();
+                lines.push(format!(
+                    "inventory: {} nodes (active={} idle={} retired={}) opt_in={}",
+                    inv.nodes.len(),
+                    active,
+                    idle,
+                    retired,
+                    opt_in
+                ));
+                lines.push(format!("attest   : {}", inv.attestation()));
+                Some(inv)
+            } else {
+                lines.push(format!("inventory: invalid ({})", errors[0]));
+                None
+            }
+        }
+        Some(Err(e)) => {
+            lines.push(format!("inventory: invalid ({})", e));
+            None
+        }
+        None => {
+            lines.push("inventory: no inventory.json in state dir (opt-in manifest required)".to_string());
+            None
+        }
+    };
+    let trace_path = state_dir.join("daemon.trace");
+    let mut trace_ok: Option<(usize, String)> = None;
+    let mut trace_usable = true;
+    if !trace_path.exists() {
+        lines.push("trace    : absent (run enxio-serverd --state-dir <dir>)".to_string());
+    } else {
+        match fs::read_to_string(&trace_path) {
+            Ok(text) => match ProofTrace::from_text(&text) {
+                Ok(t) => match t.verify() {
+                    Ok(_) => {
+                        let head = t.head();
+                        lines.push(format!("trace    : OK records={} head={}", t.records.len(), head));
+                        trace_ok = Some((t.records.len(), head));
+                    }
+                    Err(e) => {
+                        lines.push(format!("trace    : INVALID ({})", e));
+                        trace_usable = false;
+                    }
+                },
+                Err(e) => {
+                    lines.push(format!("trace    : PARSE ERROR ({})", e));
+                    trace_usable = false;
+                }
+            },
+            Err(e) => {
+                lines.push(format!("trace    : UNREADABLE ({})", e));
+                trace_usable = false;
+            }
+        }
+    }
+    match (specs, inventory) {
+        (Some(specs), Some(inv)) if trace_usable => {
+            let body = enxio_daemon::audit_body(&specs, &inv, trace_ok);
+            let hash = enxio_core::sha256::sha256_hex(json::stringify(&body).as_bytes());
+            lines.push(format!("audit    : {}", hash));
+        }
+        _ => lines.push("audit    : unavailable (fix spec/inventory/trace above)".to_string()),
+    }
+    lines.push("reality  : SIMULATION - descriptive only, no network probe, no secrets".to_string());
+    lines
+}
+
 pub fn page_lines(state_dir: &Path, page: &str) -> Vec<String> {
     match page {
         "help" => help_lines(),
         "fleet" => fleet_lines(state_dir),
+        "audit" => audit_lines(state_dir),
         _ => dashboard_lines(state_dir),
     }
 }
@@ -410,7 +535,7 @@ pub fn status_line(state_dir: &Path) -> String {
 /// Footer line shared by both GUI backends: keys + live status.
 pub fn footer_line(status: &str) -> String {
     format!(
-        "[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit  |  {}",
+        "[Tab] View  [O/F/A/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit  |  {}",
         status
     )
 }
@@ -444,10 +569,11 @@ pub fn dashboard_lines(state_dir: &Path) -> Vec<String> {
     lines
 }
 
-/// Deterministic text output for `--once`: overview frame, fleet view, or help view.
+/// Deterministic text output for `--once`: overview frame, fleet, audit, or help view.
 pub fn once_text(state_dir: &Path, page: &str) -> String {
     match page {
         "fleet" => format!("{}\n", fleet_lines(state_dir).join("\n")),
+        "audit" => format!("{}\n", audit_lines(state_dir).join("\n")),
         "help" => format!("{}\n", help_lines().join("\n")),
         _ => render_frame(state_dir),
     }
@@ -566,10 +692,10 @@ pub fn run_app(args: &[String]) -> i32 {
             }
             "--page" => {
                 if let Some(v) = args.get(i + 1) {
-                    if v != "overview" && v != "fleet" && v != "help" {
+                    if v != "overview" && v != "fleet" && v != "audit" && v != "help" {
                         let _ = writeln!(
                             io::stderr(),
-                            "error: --page must be overview, fleet, or help"
+                            "error: --page must be overview, fleet, audit, or help"
                         );
                         return 2;
                     }
@@ -699,7 +825,10 @@ mod tests {
         let dir = std::env::temp_dir().join("enxio-app-once-missing");
         let help = once_text(&dir, "help");
         assert!(help.contains("ENXIO-SERVER - help & about"));
-        assert!(help.contains("Jump : O overview | F fleet | H help"));
+        assert!(help.contains("Jump : O overview | F fleet | A audit | H help"));
+        let audit = once_text(&dir, "audit");
+        assert!(audit.contains("ENXIO-SERVER - audit view"));
+        assert!(audit.contains("no spec.json"));
         let fleet = once_text(&dir, "fleet");
         assert!(fleet.contains("ENXIO-SERVER - fleet view"));
         assert!(fleet.contains("no spec.json"));
@@ -733,6 +862,49 @@ mod tests {
         assert!(empty.iter().any(|l| l.contains("no spec.json")));
         assert!(empty.iter().any(|l| l.contains("no inventory.json")));
         assert!(page_lines(&dir, "fleet") == lines);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audit_view_matches_cli_hash() {
+        let dir = std::env::temp_dir().join(format!("enxio-app-audit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("spec.json"), include_str!("../../../examples/spec-100tb.json")).unwrap();
+        fs::write(
+            dir.join("inventory.json"),
+            include_str!("../../../examples/router-inventory.json"),
+        )
+        .unwrap();
+        let no_trace = audit_lines(&dir);
+        let text = no_trace.join("\n");
+        assert!(text.contains("ENXIO-SERVER - audit view"));
+        assert!(text.contains("claim=SIMULATION"));
+        assert!(text.contains("inventory: 2 nodes (active=1 idle=1 retired=0) opt_in=2"));
+        assert!(text.contains("trace    : absent"));
+        let specs = enxio_core::spec::parse_specs(&json::parse(include_str!("../../../examples/spec-100tb.json")).unwrap()).unwrap();
+        let inv = enxio_router::Inventory::from_json(&json::parse(include_str!("../../../examples/router-inventory.json")).unwrap()).unwrap();
+        let body = enxio_daemon::audit_body(&specs, &inv, None);
+        let expect = enxio_core::sha256::sha256_hex(json::stringify(&body).as_bytes());
+        assert!(text.contains(&format!("audit    : {}", expect)));
+        assert!(no_trace.iter().all(|l| l.is_ascii()));
+        let mut trace = ProofTrace::new();
+        trace.append("tick", "1");
+        trace.append("tick", "2");
+        fs::write(dir.join("daemon.trace"), trace.to_text()).unwrap();
+        let with_trace = audit_lines(&dir);
+        let text2 = with_trace.join("\n");
+        assert!(text2.contains("trace    : OK records=2 head="));
+        let head = trace.head();
+        let body2 = enxio_daemon::audit_body(&specs, &inv, Some((2, head)));
+        let expect2 = enxio_core::sha256::sha256_hex(json::stringify(&body2).as_bytes());
+        assert!(text2.contains(&format!("audit    : {}", expect2)));
+        assert_ne!(expect, expect2);
+        assert!(page_lines(&dir, "audit") == with_trace);
+        fs::write(dir.join("daemon.trace"), "tampered\n").unwrap();
+        let bad = audit_lines(&dir).join("\n");
+        assert!(bad.contains("trace    : PARSE ERROR"));
+        assert!(bad.contains("audit    : unavailable"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -774,11 +946,14 @@ mod tests {
         assert_eq!(cycle_font_scale(0, -1), 0);
         assert_eq!(page_for_key('o'), Some("overview"));
         assert_eq!(page_for_key('F'), Some("fleet"));
+        assert_eq!(page_for_key('a'), Some("audit"));
+        assert_eq!(page_for_key('A'), Some("audit"));
         assert_eq!(page_for_key('h'), Some("help"));
         assert_eq!(page_for_key('H'), Some("help"));
         assert_eq!(page_for_key('x'), None);
         assert_eq!(next_page("overview"), "fleet");
-        assert_eq!(next_page("fleet"), "help");
+        assert_eq!(next_page("fleet"), "audit");
+        assert_eq!(next_page("audit"), "help");
         assert_eq!(next_page("help"), "overview");
         let help = help_lines();
         assert!(help.iter().any(|l| l.contains("Keys")));

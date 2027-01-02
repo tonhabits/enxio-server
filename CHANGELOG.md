@@ -3,6 +3,22 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.13.1] - 2027-01-02
+
+### Added
+
+- `enxio-app` **audit view** (`--page audit`, `A` key, `Tab` cycle overview -> fleet ->
+  audit -> help; `--once --page audit` for deterministic text): reads `spec.json` +
+  `inventory.json` + `daemon.trace` from the state dir and prints spec name/OS/claim,
+  full `spec_hash`/`fleet_hash`, quota (100 TB cap, `over_target`), inventory counts with
+  `opt_in`, full attestation, trace status/records/head, and an `audit_hash` computed by
+  the shared `enxio_daemon::audit_body` helper — byte-identical to
+  `enxio audit --state-dir <dir> --json`. Invalid or missing inputs show explicit
+  `invalid`/`unavailable` lines instead of a hash.
+- `enxio-daemon` now exposes `pub fn audit_body(specs, inventory, trace)` shared by the CLI
+  and the app (single source of truth for the canonical audit body).
+- Footer/help/usage updated for the new view (`[O/F/A/H] Views`).
+
 ## [0.13.0] - 2027-01-02
 
 ### Added
