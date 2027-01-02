@@ -206,6 +206,8 @@ target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-c
 target/debug/enxio capsule verify /tmp/enxio-caps/capsules/<fingerprint> --json
 # Run a command inside the capsule work dir (scrubbed env, exec-start/exec-exit audit records)
 target/debug/enxio capsule run /tmp/enxio-caps/capsules/<fingerprint> -- sh -c 'echo hello > run.txt'
+# Opt-in Linux network namespace (user+net via unshare -rn; probed first, honest failure)
+target/debug/enxio capsule run /tmp/enxio-caps/capsules/<fingerprint> --net-none -- sh -c 'echo isolated'
 
 # Large-fleet benchmark (Q19): 120 specs + 120 router nodes, deterministic hashes
 target/debug/enxio bench --count 120 --json

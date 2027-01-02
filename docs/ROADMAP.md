@@ -83,7 +83,9 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.27.0] `spec validate` fleet-manifest support + `--json`; clearer single-spec hints for `show`/`plan` — Q39.
 - [DONE v0.28.0] `enxio capsule run` — execute in capsule `work/` with scrubbed env + hash-chained `exec-start`/`exec-exit` audit records — Q40.
 - [DONE v0.29.0] Reject duplicate spec names in fleet manifests (`spec validate`, `spec quota`, `audit`) — Q41.
-- [NEXT] Kernel namespace/cgroup enforcement for capsule run (opt-in, honest capability matrix); further primary features.
+- [DONE v0.30.0] README CLI screenshot refreshed from the v0.29.0 archive (fleet validate, capsule run, capsule verify, router simulate, doctor).
+- [DONE v0.31.0] Opt-in Linux user+net namespace for `capsule run --net-none` (`unshare -rn`, probed first, honest capability failure) — Q42.
+- [NEXT] cgroup/mount/pid namespace hardening and a machine-readable capsule capability matrix; further primary features.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

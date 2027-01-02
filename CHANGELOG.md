@@ -3,6 +3,20 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.31.0] - 2027-01-02
+
+### Added
+
+- `enxio capsule run <capsule-dir> [--net-none] -- <command> [args...]`: opt-in Linux
+  network namespace via `unshare -rn` (`--net-none`). The capability is probed before
+  anything runs: if `unshare` is missing, `unshare -rn` fails (unprivileged user namespaces
+  disabled), or the OS is not Linux, the command fails with an actionable hint and no
+  `exec-start` record is appended. On success the audit `exec-start` payload records
+  `isolation=net=none`, output prints `network_isolation: linux user+net namespace via
+  unshare -rn (loopback only; other namespaces not isolated)` and `isolation: directory+policy
+  + user+net namespace (unshare -rn; no cgroup/mount/pid isolation)`, and the child exit code
+  is still passed through. Default behavior (no flag) is unchanged: `network_isolation: none`.
+
 ## [0.30.0] - 2027-01-02
 
 ### Changed

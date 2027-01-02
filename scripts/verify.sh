@@ -393,6 +393,29 @@ fi
 if "$ENXIO" capsule run "$TMP/no-such-capsule" -- sh -c true >/dev/null 2>&1; then
   echo "capsule run on missing dir must fail" >&2; exit 1
 fi
+echo "== capsule run --net-none (v0.31.0) =="
+if unshare -rn -- true >/dev/null 2>&1; then
+  "$ENXIO" capsule run --net-none "$CAPDIR" -- sh -c 'echo net > net-marker.txt' > "$TMP/capsule-run-net.txt"
+  grep -q '^CAPSULE RUN' "$TMP/capsule-run-net.txt"
+  grep -q '^isolation: directory+policy + user+net namespace' "$TMP/capsule-run-net.txt"
+  grep -q '^network_isolation: linux user+net namespace via unshare -rn' "$TMP/capsule-run-net.txt"
+  grep -q '^exit_code: 0' "$TMP/capsule-run-net.txt"
+  grep -q '^audit: OK records=7 head=' "$TMP/capsule-run-net.txt"
+  grep -q '^reality: LOCAL EXECUTION (directory+scrubbed env; user+net namespace' "$TMP/capsule-run-net.txt"
+  test -f "$CAPDIR/work/net-marker.txt"
+  "$ENXIO" trace verify "$CAPDIR/audit.trace" > "$TMP/capsule-run-net-trace.txt"
+  grep -q '^records: 7' "$TMP/capsule-run-net-trace.txt"
+  grep -q 'isolation=net=none' "$CAPDIR/audit.trace"
+else
+  echo "unshare -rn unavailable; checking honest failure"
+  if "$ENXIO" capsule run --net-none "$CAPDIR" -- sh -c true > "$TMP/capsule-run-net.txt" 2>&1; then
+    echo "capsule run --net-none must fail when user namespaces are unavailable" >&2; exit 1
+  fi
+  grep -qE "network namespace unavailable|only supported on Linux" "$TMP/capsule-run-net.txt"
+fi
+if "$ENXIO" capsule run "$CAPDIR" --bogus -- sh -c true >/dev/null 2>&1; then
+  echo "capsule run with unknown flag must fail" >&2; exit 1
+fi
 cp -r "$CAPDIR" "$TMP/capsule-tampered-run"
 sed -i 's/"exec-exit"/"tampered"/' "$TMP/capsule-tampered-run/audit.trace"
 if "$ENXIO" capsule run "$TMP/capsule-tampered-run" -- sh -c true >/dev/null 2>&1; then
