@@ -563,6 +563,124 @@ impl Inventory {
         pairs.push(("plan_hash".to_string(), Value::Str(self.plan_hash())));
         Value::Obj(pairs.into_iter().collect())
     }
+
+    /// Run every node through a connector simulation in sorted node order.
+    pub fn simulate_with<C: Connector>(&self, connector: &C) -> Vec<ConnectorReport> {
+        self.sorted()
+            .nodes
+            .iter()
+            .map(|node| connector.simulate(node))
+            .collect()
+    }
+
+    /// Run every node through the built-in mock loopback connector (no network).
+    pub fn simulate(&self) -> Vec<ConnectorReport> {
+        self.simulate_with(&MockLoopbackConnector)
+    }
+
+    pub fn simulation_body(&self) -> Value {
+        let reports = self.simulate();
+        let connects = reports
+            .iter()
+            .filter(|r| r.outcome == "would-connect")
+            .count();
+        let items: Vec<Value> = reports
+            .iter()
+            .map(|r| {
+                Value::obj(vec![
+                    ("connector", Value::Str(r.connector.clone())),
+                    ("detail", Value::Str(r.detail.clone())),
+                    ("executed", Value::Bool(false)),
+                    ("node_id", Value::Str(r.node_id.clone())),
+                    ("outcome", Value::Str(r.outcome.clone())),
+                    ("reality", Value::Str(r.reality.clone())),
+                ])
+            })
+            .collect();
+        Value::obj(vec![
+            ("attestation", Value::Str(self.attestation())),
+            ("claim_class", Value::Str("SIMULATION".to_string())),
+            ("connector", Value::Str("mock-loopback".to_string())),
+            ("executed", Value::Bool(false)),
+            ("reality", Value::Str("SIMULATION (mock connector; no network activity)".to_string())),
+            ("reports", Value::Arr(items)),
+            ("simulated_connects", Value::Int(connects as i64)),
+        ])
+    }
+
+    pub fn simulation_hash(&self) -> String {
+        sha256_hex(json::stringify(&self.simulation_body()).as_bytes())
+    }
+
+    pub fn simulation_json(&self) -> Value {
+        let mut pairs = match self.simulation_body() {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("simulation_hash".to_string(), Value::Str(self.simulation_hash())));
+        Value::Obj(pairs.into_iter().collect())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectorReport {
+    pub node_id: String,
+    pub connector: String,
+    pub outcome: String,
+    pub detail: String,
+    pub executed: bool,
+    pub reality: String,
+}
+
+/// Connector interface. Real network connectors are intentionally not implemented;
+/// this trait exists so simulations can be tested deterministically offline.
+pub trait Connector {
+    fn name(&self) -> &'static str;
+    fn simulate(&self, node: &Node) -> ConnectorReport;
+}
+
+/// Deterministic offline mock connector: reports what *would* happen, never connects.
+pub struct MockLoopbackConnector;
+
+impl Connector for MockLoopbackConnector {
+    fn name(&self) -> &'static str {
+        "mock-loopback"
+    }
+
+    fn simulate(&self, node: &Node) -> ConnectorReport {
+        let (outcome, detail) = if node.status == "retired" {
+            (
+                "skipped-retired",
+                format!("node={} status=retired (skipped)", node.id),
+            )
+        } else if !node.consent.opt_in {
+            (
+                "skipped-no-consent",
+                format!("node={} opt_in=false (skipped; consent required)", node.id),
+            )
+        } else if !node.auth_ref.starts_with("vault:") {
+            (
+                "blocked-no-vault-ref",
+                format!("node={} auth_ref is not a vault: handle (blocked)", node.id),
+            )
+        } else {
+            (
+                "would-connect",
+                format!(
+                    "node={} host={} port={} user={} auth_ref={} (no network activity)",
+                    node.id, node.host, node.port, node.user, node.auth_ref
+                ),
+            )
+        };
+        ConnectorReport {
+            node_id: node.id.clone(),
+            connector: self.name().to_string(),
+            outcome: outcome.to_string(),
+            detail,
+            executed: false,
+            reality: "SIMULATION".to_string(),
+        }
+    }
 }
 
 /// Deterministic synthetic inventory for large-fleet benchmarks (Q19).
@@ -979,6 +1097,43 @@ mod tests {
         let rb3 = Inventory::rollback_ops(&base, &changed_host);
         let restored3 = changed_host.reconfigure(&rb3).unwrap();
         assert_eq!(restored3.attestation(), base.attestation());
+    }
+
+    #[test]
+    fn mock_connector_simulation_is_deterministic() {
+        let inv = Inventory::from_json(&json::parse(include_str!("../../../examples/router-inventory.json")).unwrap()).unwrap();
+        let a = inv.simulation_json();
+        let b = inv.simulation_json();
+        assert_eq!(a, b);
+        let hash = inv.simulation_hash();
+        assert_eq!(hash.len(), 64);
+        assert_eq!(a.get("simulation_hash").and_then(|x| x.as_str()), Some(hash.as_str()));
+        assert_eq!(a.get("connector").and_then(|x| x.as_str()), Some("mock-loopback"));
+        assert_eq!(a.get("executed").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(a.get("claim_class").and_then(|x| x.as_str()), Some("SIMULATION"));
+        assert_eq!(a.get("simulated_connects").and_then(|x| x.as_i64()), Some(2));
+        let reports = a.get("reports").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(reports.len(), 2);
+        assert!(reports.iter().all(|r| r.get("outcome").and_then(|x| x.as_str()) == Some("would-connect")));
+        assert!(reports.iter().all(|r| r.get("executed").and_then(|x| x.as_bool()) == Some(false)));
+        assert!(reports.iter().all(|r| r.get("reality").and_then(|x| x.as_str()) == Some("SIMULATION")));
+        assert!(reports.iter().all(|r| !r.get("detail").and_then(|x| x.as_str()).unwrap().contains("password")));
+        let mut changed = inv.clone();
+        changed.nodes[0].host = "changed.example.com".to_string();
+        assert_ne!(hash, changed.simulation_hash());
+        let mut retired = inv.clone();
+        retired.nodes[0].status = "retired".to_string();
+        let sim = retired.simulate();
+        assert!(sim.iter().any(|r| r.outcome == "skipped-retired"));
+        assert_eq!(retired.simulation_json().get("simulated_connects").and_then(|x| x.as_i64()), Some(1));
+        let mut no_consent = inv.clone();
+        no_consent.nodes[0].consent.opt_in = false;
+        assert!(no_consent.simulate().iter().any(|r| r.outcome == "skipped-no-consent"));
+        let mut no_vault = inv.clone();
+        no_vault.nodes[0].auth_ref = "inline-secret".to_string();
+        let blocked = no_vault.simulate();
+        assert!(blocked.iter().any(|r| r.outcome == "blocked-no-vault-ref"));
+        assert!(blocked.iter().all(|r| !r.detail.contains("inline-secret")));
     }
 
     #[test]

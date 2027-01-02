@@ -123,6 +123,33 @@ grep -q '"health_score":100' "$TMP/router-plan1.json"
 if diff -q "$TMP/router-plan1.json" "$TMP/router-plan-extra.json" >/dev/null; then
   echo "different inventories must produce different router plan hashes" >&2; exit 1
 fi
+
+echo "== router simulate (v0.20.0) =="
+"$ENXIO" router simulate examples/router-inventory.json | tee "$TMP/router-sim.txt"
+grep -q '^ROUTER SIMULATE' "$TMP/router-sim.txt"
+grep -q '^connector: mock-loopback' "$TMP/router-sim.txt"
+grep -q '^executed: false' "$TMP/router-sim.txt"
+grep -q '^simulate: node=eu-1 outcome=would-connect executed=false' "$TMP/router-sim.txt"
+grep -q '^simulate: node=sg-1 outcome=would-connect executed=false' "$TMP/router-sim.txt"
+grep -q '^detail: node=eu-1 host=eu1.example.com port=22 user=ops auth_ref=vault:eu-1' "$TMP/router-sim.txt"
+grep -q '^simulated_connects: 2' "$TMP/router-sim.txt"
+grep -q '^reality: SIMULATION' "$TMP/router-sim.txt"
+grep -q '^simulation_hash: ' "$TMP/router-sim.txt"
+"$ENXIO" router simulate examples/router-inventory.json --json > "$TMP/router-sim1.json"
+"$ENXIO" router simulate examples/router-inventory.json --json > "$TMP/router-sim2.json"
+diff -u "$TMP/router-sim1.json" "$TMP/router-sim2.json"
+grep -q '"connector":"mock-loopback"' "$TMP/router-sim1.json"
+grep -q '"executed":false' "$TMP/router-sim1.json"
+grep -q '"simulated_connects":2' "$TMP/router-sim1.json"
+grep -q '"claim_class":"SIMULATION"' "$TMP/router-sim1.json"
+grep -q '"simulation_hash"' "$TMP/router-sim1.json"
+"$ENXIO" router simulate examples/router-inventory-extra.json --json > "$TMP/router-sim-extra.json"
+if diff -q "$TMP/router-sim1.json" "$TMP/router-sim-extra.json" >/dev/null; then
+  echo "different inventories must produce different router simulation hashes" >&2; exit 1
+fi
+if "$ENXIO" router simulate >/dev/null 2>&1; then
+  echo "router simulate without a manifest must fail" >&2; exit 1
+fi
 "$ENXIO" router merge examples/router-inventory.json examples/router-inventory-extra.json --out "$TMP/merged.json"
 "$ENXIO" router verify "$TMP/merged.json"
 "$ENXIO" router split "$TMP/merged.json" --tag pool-b --out-dir "$TMP/split"
