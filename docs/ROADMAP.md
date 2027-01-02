@@ -82,6 +82,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.26.0] `enxio capsule plan --json` canonical policy plan + `policy_hash` — Q38.
 - [DONE v0.27.0] `spec validate` fleet-manifest support + `--json`; clearer single-spec hints for `show`/`plan` — Q39.
 - [DONE v0.28.0] `enxio capsule run` — execute in capsule `work/` with scrubbed env + hash-chained `exec-start`/`exec-exit` audit records — Q40.
+- [DONE v0.29.0] Reject duplicate spec names in fleet manifests (`spec validate`, `spec quota`, `audit`) — Q41.
 - [NEXT] Kernel namespace/cgroup enforcement for capsule run (opt-in, honest capability matrix); further primary features.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
