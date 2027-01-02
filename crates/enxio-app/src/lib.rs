@@ -31,7 +31,7 @@ enxio-app — ENXIO-SERVER dashboard
 USAGE:
   enxio-app [--gui] [--state-dir <dir>] [--theme dark|light] [--font-scale 0..2]
             [--page overview|fleet|help] [--gui-exit-after-ms <ms>]
-  enxio-app --once [--state-dir <dir>] [--page overview|fleet]
+  enxio-app --once [--state-dir <dir>] [--page overview|fleet|help]
   enxio-app --tui [--state-dir <dir>]
   enxio-app --version
   enxio-app --help
@@ -39,8 +39,8 @@ USAGE:
 MODES:
   --gui                   native desktop window (Linux X11 / Windows Win32); default when
                           a display is available (always default on Windows)
-  --once                  print one deterministic text frame (overview, or fleet with
-                          --page fleet) and exit (CI/smoke)
+  --once                  print one deterministic text frame (overview, fleet, or help
+                          with --page) and exit (CI/smoke)
   --tui                   interactive terminal dashboard ([r] refresh, [q] quit)
   --gui-exit-after-ms N   close the GUI window automatically after N ms (smoke tests)
   --theme dark|light      color theme (saved to ~/.enxio/ui.json when toggled with T)
@@ -401,6 +401,15 @@ pub fn dashboard_lines(state_dir: &Path) -> Vec<String> {
     lines
 }
 
+/// Deterministic text output for `--once`: overview frame, fleet view, or help view.
+pub fn once_text(state_dir: &Path, page: &str) -> String {
+    match page {
+        "fleet" => format!("{}\n", fleet_lines(state_dir).join("\n")),
+        "help" => format!("{}\n", help_lines().join("\n")),
+        _ => render_frame(state_dir),
+    }
+}
+
 pub fn render_frame(state_dir: &Path) -> String {
     let mut out = String::new();
     out.push_str("+--------------------------------------------------------------+\n");
@@ -553,13 +562,7 @@ pub fn run_app(args: &[String]) -> i32 {
         i += 1;
     }
     if once {
-        if opts.page.as_deref() == Some("fleet") {
-            for line in fleet_lines(&state_dir) {
-                emit(&line);
-            }
-        } else {
-            emit(&render_frame(&state_dir));
-        }
+        emit(&once_text(&state_dir, opts.page.as_deref().unwrap_or("overview")));
         return 0;
     }
     if tui {
@@ -617,6 +620,20 @@ mod tests {
         let lines = dashboard_lines(&dir);
         assert!(lines.iter().all(|l| l.is_ascii()));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn once_text_honours_page() {
+        let dir = std::env::temp_dir().join("enxio-app-once-missing");
+        let help = once_text(&dir, "help");
+        assert!(help.contains("ENXIO-SERVER - help & about"));
+        assert!(help.contains("Jump : O overview | F fleet | H help"));
+        let fleet = once_text(&dir, "fleet");
+        assert!(fleet.contains("ENXIO-SERVER - fleet view"));
+        assert!(fleet.contains("no spec.json"));
+        let overview = once_text(&dir, "overview");
+        assert!(overview.contains("Exodus Router"));
+        assert!(!overview.contains("help & about"));
     }
 
     #[test]
