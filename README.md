@@ -91,6 +91,15 @@ quota, ports, `spec_hash`, `fleet_hash`, node counts by status, attestation, nod
 the explicit `SIMULATION` reality line, and the live footer
 (`daemon=ok tick=3  trace=OK(3)`).*
 
+![ENXIO-SERVER desktop GUI — audit view](docs/assets/screenshot-gui-audit.png)
+
+*The **audit view** (`--page audit`, `A` key), captured live from the `v0.13.2` release archive
+under Xvfb with `spec-100tb.json` + `router-inventory.json` + `daemon.trace` in the state dir:
+spec/OS/claim, full `spec_hash`/`fleet_hash`, 100 TB-capped quota, inventory with `opt_in`,
+full attestation, trace `OK records=2 head=…`, the `audit_hash` (identical to
+`enxio audit --state-dir <dir> --json`), the explicit `SIMULATION` reality line, and the live
+footer (`daemon=ok tick=2  trace=OK(2)`).*
+
 ## Version manager / launcher
 
 `enxio vm` (also available through `enxio-launcher`) selects, switches, and reinstalls
