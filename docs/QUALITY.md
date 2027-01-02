@@ -114,6 +114,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.18.0 | Q33: `enxio vault refs` inventaris handle `vault:` + `refs_hash` (tanpa secret) | tes CLI + verify.sh + smoke arsip |
 | v0.19.0 | Q34: `enxio capsule verify` verifikasi capsule materialize + `capsule_hash` | tes unit + CLI + verify.sh + smoke arsip |
 | v0.20.0 | Q35: connector trait + `enxio router simulate` (mock loopback offline, `simulation_hash`) | tes router + CLI + verify.sh + smoke arsip |
+| v0.21.0 | Screenshot CLI README di-refresh dari arsip v0.20.0 (`router simulate`, `vault refs`, `capsule verify`, `audit --state-dir`) + alt text sinkron | capture nyata + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
