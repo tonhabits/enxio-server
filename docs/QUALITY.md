@@ -100,6 +100,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.13.0 | Q29: `enxio audit --state-dir <dir>` (auto `daemon.trace`, JSON identik) | tes CLI + verify.sh + smoke arsip |
 | v0.13.1 | Q30: view audit di `enxio-app` (`--page audit`, tombol `A`, audit_hash identik CLI) | tes unit + verify.sh + smoke arsip |
 | v0.13.2 | OPE-23 fixed: dispatch tombol `A` di X11 (`0x61/0x41`) + Win32 (`VK_A`), helper `page_for_keysym`/`page_for_vk` teruji | tes unit + verify.sh + smoke arsip |
+| v0.14.0 | Screenshot audit view di README (`docs/assets/screenshot-gui-audit.png`, capture live arsip v0.13.2) + smoke wajib aset | capture nyata + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 

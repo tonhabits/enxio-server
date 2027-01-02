@@ -3,6 +3,18 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.14.0] - 2027-01-02
+
+### Added
+
+- README audit-view screenshot `docs/assets/screenshot-gui-audit.png` (920x640, captured live
+  from the `v0.13.2` release archive under Xvfb): header `view: audit`, spec/OS/claim, full
+  `spec_hash`/`fleet_hash`, 100 TB-capped quota, inventory with `opt_in`, full attestation,
+  trace `OK records=2 head=…`, `audit_hash` matching `enxio audit --state-dir`, `SIMULATION`
+  reality line, and the live footer `[O/F/A/H] Views | daemon=ok tick=2 trace=OK(2)`.
+- Release smoke test now requires `docs/assets/screenshot-gui-audit.png` in the Linux archive
+  and checks the README reference; the Windows archive check list includes it too.
+
 ## [0.13.2] - 2027-01-02
 
 ### Fixed
