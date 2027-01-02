@@ -2876,6 +2876,14 @@ mod tests {
             0
         );
         assert_eq!(run_cli(&["spec".to_string(), "plan".to_string()]), 2);
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "plan".to_string(),
+                "/nonexistent-enxio-plan.json".to_string(),
+            ]),
+            1
+        );
         let dir = std::env::temp_dir().join(format!("enxio-plan-cli-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
