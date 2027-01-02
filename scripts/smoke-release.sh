@@ -48,6 +48,10 @@ grep -q "^reality: SIMULATION" "$TMP/plan.txt"
 ./enxio router plan examples/router-inventory.json --json | tee "$TMP/router-plan.json" | grep -q '"plan_hash"'
 grep -q '"executed":false' "$TMP/router-plan.json"
 grep -q '"claim_class":"SIMULATION"' "$TMP/router-plan.json"
+./enxio router simulate examples/router-inventory.json | tee "$TMP/router-sim.txt" | grep -q "^simulation_hash: "
+grep -q "^simulated_connects: 2" "$TMP/router-sim.txt"
+grep -q "^reality: SIMULATION" "$TMP/router-sim.txt"
+./enxio router simulate examples/router-inventory.json --json | grep -q '"simulation_hash"'
 ./enxio router attest examples/router-inventory.json --out "$TMP/att.json" | grep -q "^reality: SIMULATION"
 ./enxio router check-attestation examples/router-inventory.json "$TMP/att.json" | grep -q "^ATTESTATION OK"
 ./enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run | grep -q "^wrote: false"

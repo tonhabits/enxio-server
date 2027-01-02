@@ -50,6 +50,7 @@ USAGE:
   enxio capsule verify <dir> [--json]
   enxio router verify <manifest>
   enxio router plan <manifest> [--json]
+  enxio router simulate <manifest> [--json]
   enxio router merge <a> <b> --out <file> [--trace <file>]
   enxio router split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
   enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
@@ -117,6 +118,9 @@ usage: enxio router <subcommand> [args]
   verify <manifest>            validate an opt-in inventory (consent, vault: refs, no secrets)
   plan <manifest> [--json]     descriptive connection plan (executed=false, nothing runs;
                                --json adds canonical steps/health + plan_hash)
+  simulate <manifest> [--json] offline mock-connector simulation per node
+                               (executed=false, reality=SIMULATION, simulation_hash;
+                               no network activity)
   merge <a> <b> --out <file> [--trace <file>]
                                merge two inventories (duplicate ids must agree)
   split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
@@ -655,7 +659,7 @@ fn cmd_router(args: &[String]) -> i32 {
         return 0;
     }
     if args.is_empty() {
-        errln!("usage: enxio router <verify|plan|merge|split|reconfigure|attest|check-attestation|diff|rollback> ...");
+        errln!("usage: enxio router <verify|plan|simulate|merge|split|reconfigure|attest|check-attestation|diff|rollback> ...");
         return 2;
     }
     let sub = args[0].as_str();
@@ -710,6 +714,48 @@ fn cmd_router(args: &[String]) -> i32 {
                     h.node_id, h.status, h.health_score, h.reality
                 );
             }
+            0
+        }
+        "simulate" => {
+            let pos = positionals(rest, &[]);
+            let file = match pos.first() {
+                Some(f) => f.clone(),
+                None => {
+                    errln!("error: missing inventory manifest");
+                    return 2;
+                }
+            };
+            let inv = match load_inventory(&file) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let errors = inv.validate();
+            if !errors.is_empty() {
+                for e in &errors {
+                    errln!("ERROR: {}", e);
+                }
+                return 1;
+            }
+            if rest.iter().any(|a| a == "--json") {
+                outln!("{}", json::stringify(&inv.simulation_json()));
+                return 0;
+            }
+            let reports = inv.simulate();
+            let connects = reports.iter().filter(|r| r.outcome == "would-connect").count();
+            outln!("ROUTER SIMULATE");
+            outln!("connector: mock-loopback");
+            outln!("attestation: {}", inv.attestation());
+            outln!("executed: false (mock connector; no network activity)");
+            for r in &reports {
+                outln!("simulate: node={} outcome={} executed=false", r.node_id, r.outcome);
+                outln!("detail: {}", r.detail);
+            }
+            outln!("simulated_connects: {}", connects);
+            outln!("reality: SIMULATION (mock connector; no network activity)");
+            outln!("simulation_hash: {}", inv.simulation_hash());
             0
         }
         "merge" => {
@@ -2375,6 +2421,47 @@ mod tests {
             run_cli(&[
                 "router".to_string(),
                 "plan".to_string(),
+                bad.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_simulate_cli() {
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        assert_eq!(
+            run_cli(&["router".to_string(), "simulate".to_string(), inv.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "simulate".to_string(),
+                inv.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(run_cli(&["router".to_string(), "simulate".to_string()]), 2);
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "simulate".to_string(),
+                "/nonexistent-enxio-inventory.json".to_string(),
+            ]),
+            1
+        );
+        let dir = std::env::temp_dir().join(format!("enxio-router-sim-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.json");
+        fs::write(&bad, r#"{"nodes":[{"id":"x"}]}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "simulate".to_string(),
                 bad.to_string_lossy().to_string(),
             ]),
             1

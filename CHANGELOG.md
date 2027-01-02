@@ -3,6 +3,20 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.20.0] - 2027-01-02
+
+### Added
+
+- Connector interface in `enxio-router`: `Connector` trait + `MockLoopbackConnector` (offline,
+  deterministic, never touches the network) returning `ConnectorReport` per node with
+  `executed=false` and `reality=SIMULATION`. Outcomes: `would-connect`, `skipped-retired`,
+  `skipped-no-consent`, `blocked-no-vault-ref` (non-vault refs are never echoed).
+- `enxio router simulate <manifest> [--json]`: runs the mock connector over every node in
+  sorted order. Human output: `ROUTER SIMULATE`, `connector: mock-loopback`, `executed: false`,
+  per-node `simulate:` + `detail:` lines, `simulated_connects`, `reality: SIMULATION`, and
+  `simulation_hash` (SHA-256 of the canonical simulation body). `--json` includes
+  `attestation`, `claim_class`, `reports[]`, `simulated_connects`, and `simulation_hash`.
+
 ## [0.19.0] - 2027-01-02
 
 ### Added
