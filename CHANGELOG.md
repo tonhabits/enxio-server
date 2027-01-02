@@ -3,6 +3,19 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.22.0] - 2027-01-02
+
+### Added
+
+- `enxio vault init <vault.json>`: creates a new empty vault file (`{"secrets":{},"version":1}`)
+  with mode 0600 on Unix; refuses to overwrite an existing file (exit 1).
+- `enxio vault check <vault.json> <manifest.json>... [--json]`: verifies that every
+  `vault:<name>` handle required by the manifests exists as a non-empty entry in the vault
+  file, checks the vault file is owner-only (0600) on Unix (too-open permissions exit 1 with
+  a `chmod 600` hint), and reports `required`/`present`/`missing`/`unused` counts plus a
+  canonical `check_hash`. Missing handles exit 1 listing handle names only; secret values
+  are never printed, hashed into output, or echoed in errors.
+
 ## [0.21.0] - 2027-01-02
 
 ### Changed

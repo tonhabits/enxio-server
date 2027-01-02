@@ -65,6 +65,8 @@ USAGE:
   enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
   enxio audit --state-dir <dir> [--trace <file>] [--json]
   enxio vault refs <file>... [--json]
+  enxio vault init <vault.json>
+  enxio vault check <vault.json> <manifest.json>... [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -209,11 +211,17 @@ Exits 1 when the spec, inventory, or trace is invalid.
 
 pub const VAULT_HELP: &str = "\
 usage: enxio vault refs <file>... [--json]
+       enxio vault init <vault.json>
+       enxio vault check <vault.json> <manifest.json>... [--json]
 
-Scans one or more JSON manifests (specs, inventories, capsules) for vault:<name>
-credential handles and lists the unique handles with use counts and a refs_hash.
-Only handles are printed - no secret values are read, resolved, or written.
-Exits 1 on unreadable/invalid JSON or a malformed vault: handle.
+refs   Scan JSON manifests for vault:<name> handles; list unique handles with use
+       counts and a refs_hash. Only handles are printed.
+init   Create a new empty vault file (version 1, secrets {}) with mode 0600 on Unix;
+       refuses to overwrite an existing file.
+check  Verify every vault:<name> handle required by the manifests exists in the vault
+       file, and that the vault file is 0600 on Unix. Prints present/missing/unused
+       counts and check_hash. Secret values are never printed or hashed into output.
+Exits 1 on unreadable/invalid JSON, malformed handles, missing refs, or unsafe perms.
 ";
 
 fn subcommand_help(name: &str) -> Option<&'static str> {
@@ -1688,9 +1696,18 @@ fn cmd_vault(args: &[String]) -> i32 {
         print!("{}", VAULT_HELP);
         return 0;
     }
-    if args.is_empty() || args[0] != "refs" {
-        errln!("usage: enxio vault refs <file>... [--json]");
+    if args.is_empty() {
+        errln!("usage: enxio vault <refs|init|check> ...");
         return 2;
+    }
+    match args[0].as_str() {
+        "refs" => {}
+        "init" => return cmd_vault_init(&args[1..]),
+        "check" => return cmd_vault_check(&args[1..]),
+        other => {
+            errln!("error: unknown vault subcommand {:?} (expected refs|init|check)", other);
+            return 2;
+        }
     }
     let rest = &args[1..];
     let json_out = rest.iter().any(|a| a == "--json");
@@ -1751,6 +1768,230 @@ fn cmd_vault(args: &[String]) -> i32 {
     }
     outln!("reality: REFERENCE CHECK (only vault: handles; no secrets read or printed)");
     outln!("refs_hash: {}", refs_hash);
+    0
+}
+
+fn vault_permissions_label(path: &str) -> Result<String, String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = fs::metadata(path).map_err(|e| format!("read {}: {}", path, e))?;
+        let mode = meta.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            return Err(format!(
+                "vault file {} permissions too open ({:04o}; hint: chmod 600 {})",
+                path, mode, path
+            ));
+        }
+        Ok(format!("{:04o} ok (owner-only)", mode))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Ok("unchecked (non-Unix platform)".to_string())
+    }
+}
+
+fn cmd_vault_init(args: &[String]) -> i32 {
+    let pos = positionals(args, &[]);
+    let path = match pos.first() {
+        Some(p) => p.clone(),
+        None => {
+            errln!("error: vault init requires <vault.json>");
+            return 2;
+        }
+    };
+    if Path::new(&path).exists() {
+        errln!(
+            "error: vault file {} already exists (hint: refusing to overwrite an existing vault)",
+            path
+        );
+        return 1;
+    }
+    if let Some(parent) = Path::new(&path).parent() {
+        if !parent.as_os_str().is_empty() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                errln!("error: create vault dir {}: {}", parent.display(), e);
+                return 1;
+            }
+        }
+    }
+    let content = format!("{}\n", json::stringify(&Value::obj(vec![
+        ("secrets", Value::obj(vec![])),
+        ("version", Value::Int(1)),
+    ])));
+    #[cfg(unix)]
+    let opened = {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .and_then(|mut f| f.write_all(content.as_bytes()))
+    };
+    #[cfg(not(unix))]
+    let opened = {
+        use std::io::Write;
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .and_then(|mut f| f.write_all(content.as_bytes()))
+    };
+    if let Err(e) = opened {
+        errln!("error: write {}: {}", path, e);
+        return 1;
+    }
+    let perms = vault_permissions_label(&path).unwrap_or_else(|_| "unchecked".to_string());
+    if args.iter().any(|a| a == "--json") {
+        outln!(
+            "{}",
+            json::stringify(&Value::obj(vec![
+                ("entries", Value::Int(0)),
+                ("path", Value::Str(path.clone())),
+                ("permissions", Value::Str(perms)),
+                ("reality", Value::Str("VAULT INITIALIZED (empty vault; add secrets manually)".to_string())),
+                ("version", Value::Int(1)),
+            ]))
+        );
+        return 0;
+    }
+    outln!("VAULT INITIALIZED");
+    outln!("path: {}", path);
+    outln!("version: 1");
+    outln!("entries: 0");
+    outln!("permissions: {}", perms);
+    outln!("reality: VAULT INITIALIZED (empty vault; add secrets manually)");
+    0
+}
+
+fn cmd_vault_check(args: &[String]) -> i32 {
+    let json_out = args.iter().any(|a| a == "--json");
+    let pos = positionals(args, &[]);
+    if pos.len() < 2 {
+        errln!("error: vault check requires <vault.json> <manifest.json>...");
+        return 2;
+    }
+    let vault_path = &pos[0];
+    let perms = match vault_permissions_label(vault_path) {
+        Ok(p) => p,
+        Err(e) => {
+            errln!("error: {}", e);
+            return 1;
+        }
+    };
+    let value = match read_json(vault_path) {
+        Ok(v) => v,
+        Err(e) => {
+            errln!("error: {}", e);
+            return 1;
+        }
+    };
+    if value.get("version").and_then(|x| x.as_u64()) != Some(1) {
+        errln!(
+            "error: {}: vault file must have integer version 1 (hint: run enxio vault init <vault.json>)",
+            vault_path
+        );
+        return 1;
+    }
+    let secrets = match value.get("secrets").and_then(|x| x.as_obj()) {
+        Some(m) => m,
+        None => {
+            errln!(
+                "error: {}: vault file missing secrets object (hint: run enxio vault init <vault.json>)",
+                vault_path
+            );
+            return 1;
+        }
+    };
+    let mut handles: BTreeMap<String, bool> = BTreeMap::new();
+    for (k, v) in secrets {
+        let handle = format!("vault:{}", k);
+        if !is_vault_handle(&handle) {
+            errln!(
+                "error: {}: invalid vault entry name (hint: lowercase slug a-z0-9-_. up to 64 chars)",
+                vault_path
+            );
+            return 1;
+        }
+        match v.as_str() {
+            Some(text) if !text.trim().is_empty() => {}
+            _ => {
+                errln!(
+                    "error: {}: vault entry {:?} must be a non-empty string (hint: remove the empty entry)",
+                    vault_path, handle
+                );
+                return 1;
+            }
+        }
+        handles.insert(handle, false);
+    }
+    let mut required: BTreeMap<String, usize> = BTreeMap::new();
+    for path in &pos[1..] {
+        let v = match read_json(path) {
+            Ok(v) => v,
+            Err(e) => {
+                errln!("error: {}", e);
+                return 1;
+            }
+        };
+        let mut bad = 0usize;
+        collect_vault_refs(&v, &mut required, &mut bad);
+        if bad > 0 {
+            errln!(
+                "ERROR: {}: {} malformed vault reference(s) (hint: vault:<name> lowercase slug a-z0-9-_. up to 64 chars; never inline secrets)",
+                path, bad
+            );
+            return 1;
+        }
+    }
+    let mut missing: Vec<String> = Vec::new();
+    let mut present = 0usize;
+    for name in required.keys() {
+        if let Some(used) = handles.get_mut(name) {
+            *used = true;
+            present += 1;
+        } else {
+            missing.push(name.clone());
+        }
+    }
+    if !missing.is_empty() {
+        for m in &missing {
+            errln!("MISSING: {} (hint: add it to the vault secrets map)", m);
+        }
+        return 1;
+    }
+    let unused = handles.values().filter(|used| !**used).count();
+    let body = Value::obj(vec![
+        ("files", Value::Int((pos.len() - 1) as i64)),
+        ("missing", Value::Int(0)),
+        ("present", Value::Int(present as i64)),
+        ("reality", Value::Str("REFERENCE CHECK (vault values are never printed)".to_string())),
+        ("required", Value::Int(required.len() as i64)),
+        ("unused", Value::Int(unused as i64)),
+    ]);
+    let check_hash = sha256_hex(json::stringify(&body).as_bytes());
+    if json_out {
+        let mut pairs = match body {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("check_hash".to_string(), Value::Str(check_hash.clone())));
+        outln!("{}", json::stringify(&Value::Obj(pairs.into_iter().collect())));
+        return 0;
+    }
+    outln!("VAULT CHECK");
+    outln!("vault: {}", vault_path);
+    outln!("permissions: {}", perms);
+    outln!("files: {}", pos.len() - 1);
+    outln!("required: {}", required.len());
+    outln!("present: {}", present);
+    outln!("missing: 0");
+    outln!("unused: {}", unused);
+    outln!("reality: REFERENCE CHECK (vault values are never printed)");
+    outln!("check_hash: {}", check_hash);
     0
 }
 
@@ -3235,6 +3476,110 @@ mod tests {
                 good.to_string_lossy().to_string(),
             ]),
             0
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vault_init_and_check_cli() {
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let dir = std::env::temp_dir().join(format!("enxio-vault-check-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let vault = dir.join("vault.json");
+        let vs = vault.to_string_lossy().to_string();
+        assert_eq!(run_cli(&["vault".to_string(), "init".to_string(), vs.clone()]), 0);
+        assert_eq!(run_cli(&["vault".to_string(), "init".to_string(), vs.clone()]), 1);
+        assert_eq!(run_cli(&["vault".to_string(), "init".to_string()]), 2);
+        fs::write(
+            &vault,
+            r#"{"secrets":{"eu-1":"s3cr3t-eu","sg-1":"s3cr3t-sg","unused-1":"x"},"version":1}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                inv.to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                inv.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(run_cli(&["vault".to_string(), "check".to_string(), vs.clone()]), 2);
+        assert_eq!(run_cli(&["vault".to_string(), "bogus".to_string()]), 2);
+        fs::write(&vault, r#"{"secrets":{"eu-1":"s3cr3t-eu"},"version":1}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                inv.to_string(),
+            ]),
+            1
+        );
+        fs::write(&vault, r#"{"secrets":{"eu-1":"","sg-1":"x"},"version":1}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                inv.to_string(),
+            ]),
+            1
+        );
+        fs::write(&vault, r#"{"secrets":{"eu-1":"a","sg-1":"b"},"version":2}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                inv.to_string(),
+            ]),
+            1
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::write(&vault, r#"{"secrets":{"eu-1":"a","sg-1":"b"},"version":1}"#).unwrap();
+            fs::set_permissions(&vault, fs::Permissions::from_mode(0o644)).unwrap();
+            assert_eq!(
+                run_cli(&[
+                    "vault".to_string(),
+                    "check".to_string(),
+                    vs.clone(),
+                    inv.to_string(),
+                ]),
+                1
+            );
+            fs::set_permissions(&vault, fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(
+                run_cli(&[
+                    "vault".to_string(),
+                    "check".to_string(),
+                    vs.clone(),
+                    inv.to_string(),
+                ]),
+                0
+            );
+        }
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "check".to_string(),
+                vs.clone(),
+                "/nonexistent-enxio-manifest.json".to_string(),
+            ]),
+            1
         );
         let _ = fs::remove_dir_all(&dir);
     }

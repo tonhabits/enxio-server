@@ -379,6 +379,65 @@ if "$ENXIO" vault refs >/dev/null 2>&1; then
   echo "vault refs without files must fail" >&2; exit 1
 fi
 
+echo "== vault init + check (v0.22.0) =="
+VAULT_DIR="$TMP/vault-ops"
+mkdir -p "$VAULT_DIR"
+"$ENXIO" vault init "$VAULT_DIR/vault.json" | tee "$TMP/vault-init.txt"
+grep -q '^VAULT INITIALIZED' "$TMP/vault-init.txt"
+grep -q '^version: 1' "$TMP/vault-init.txt"
+grep -q '^entries: 0' "$TMP/vault-init.txt"
+if "$ENXIO" vault init "$VAULT_DIR/vault.json" >/dev/null 2>&1; then
+  echo "vault init must refuse to overwrite an existing vault" >&2; exit 1
+fi
+if [ "$(uname -s)" = "Linux" ] || [ "$(uname -s)" = "Darwin" ]; then
+  [ "$(stat -c '%a' "$VAULT_DIR/vault.json" 2>/dev/null || stat -f '%Lp' "$VAULT_DIR/vault.json")" = "600" ] || { echo "vault init must create mode 0600" >&2; exit 1; }
+fi
+cat > "$VAULT_DIR/vault.json" <<'JSON'
+{"secrets":{"eu-1":"s3cr3t-eu-value","sg-1":"s3cr3t-sg-value","unused-1":"unused-value"},"version":1}
+JSON
+chmod 600 "$VAULT_DIR/vault.json"
+"$ENXIO" vault check "$VAULT_DIR/vault.json" examples/router-inventory.json | tee "$TMP/vault-check.txt"
+grep -q '^VAULT CHECK' "$TMP/vault-check.txt"
+grep -q '^required: 2' "$TMP/vault-check.txt"
+grep -q '^present: 2' "$TMP/vault-check.txt"
+grep -q '^missing: 0' "$TMP/vault-check.txt"
+grep -q '^unused: 1' "$TMP/vault-check.txt"
+grep -q '^reality: REFERENCE CHECK (vault values are never printed)' "$TMP/vault-check.txt"
+grep -q '^check_hash: ' "$TMP/vault-check.txt"
+"$ENXIO" vault check "$VAULT_DIR/vault.json" examples/router-inventory.json --json > "$TMP/vault-check1.json"
+"$ENXIO" vault check "$VAULT_DIR/vault.json" examples/router-inventory.json --json > "$TMP/vault-check2.json"
+diff -u "$TMP/vault-check1.json" "$TMP/vault-check2.json"
+grep -q '"required":2' "$TMP/vault-check1.json"
+grep -q '"present":2' "$TMP/vault-check1.json"
+grep -q '"missing":0' "$TMP/vault-check1.json"
+grep -q '"unused":1' "$TMP/vault-check1.json"
+grep -q '"check_hash"' "$TMP/vault-check1.json"
+if grep -q "s3cr3t" "$TMP/vault-check.txt" "$TMP/vault-check1.json" "$TMP/vault-init.txt"; then
+  echo "vault check must never print secret values" >&2; exit 1
+fi
+cat > "$VAULT_DIR/vault-missing.json" <<'JSON'
+{"secrets":{"eu-1":"s3cr3t-eu-value"},"version":1}
+JSON
+chmod 600 "$VAULT_DIR/vault-missing.json"
+if "$ENXIO" vault check "$VAULT_DIR/vault-missing.json" examples/router-inventory.json > "$TMP/vault-missing-out.txt" 2>&1; then
+  echo "vault check with missing handle must fail" >&2; exit 1
+fi
+grep -q 'MISSING: vault:sg-1' "$TMP/vault-missing-out.txt"
+if grep -q "s3cr3t" "$TMP/vault-missing-out.txt"; then
+  echo "vault check errors must never print secret values" >&2; exit 1
+fi
+if [ "$(uname -s)" = "Linux" ] || [ "$(uname -s)" = "Darwin" ]; then
+  cp "$VAULT_DIR/vault.json" "$VAULT_DIR/vault-open.json"
+  chmod 644 "$VAULT_DIR/vault-open.json"
+  if "$ENXIO" vault check "$VAULT_DIR/vault-open.json" examples/router-inventory.json > "$TMP/vault-open-out.txt" 2>&1; then
+    echo "vault check with too-open permissions must fail" >&2; exit 1
+  fi
+  grep -q 'permissions too open' "$TMP/vault-open-out.txt"
+fi
+if "$ENXIO" vault check "$VAULT_DIR/vault.json" >/dev/null 2>&1; then
+  echo "vault check without manifests must fail" >&2; exit 1
+fi
+
 echo "== bench (Q19) =="
 "$ENXIO" bench --count 120 --json > "$TMP/bench.json"
 grep -q '"deterministic":true' "$TMP/bench.json"
