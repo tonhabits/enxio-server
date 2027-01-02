@@ -88,6 +88,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.9.1 | OPE-22: `--once --page help` mencetak teks help deterministik (helper `once_text`) | tes unit + verify.sh + smoke arsip |
 | v0.9.2 | Refresh screenshot CLI + dashboard dari arsip v0.9.1 (attest/check-attestation, fleet view) | capture nyata + smoke arsip |
 | v0.10.0 | Q26: status bar/footer dinamis (daemon + trace) di GUI | tes unit + smoke GUI |
+| v0.10.1 | Screenshot fleet README di-refresh dari arsip v0.10.0 (footer status bar dinamis) | capture nyata + smoke arsip |
 | v0.10.x (rencana) | Audit trail reconfigure / fitur inti lanjutan | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
