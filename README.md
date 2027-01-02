@@ -153,6 +153,8 @@ target/debug/enxio spec quota examples/fleet-specs.json
 # Exodus Router inventory (Vision 1)
 target/debug/enxio router verify examples/router-inventory.json
 target/debug/enxio router plan examples/router-inventory.json
+target/debug/enxio router attest examples/router-inventory.json --out /tmp/att.json
+target/debug/enxio router check-attestation examples/router-inventory.json /tmp/att.json
 
 # Capsule (isolated virtual env)
 target/debug/enxio capsule plan examples/capsule.json --check api.example.com

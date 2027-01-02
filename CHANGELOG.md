@@ -3,6 +3,29 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.0] - 2027-01-02
+
+### Added
+
+- Sprint 2 — Exodus Router offline attestation/challenge record:
+  - `enxio router attest <manifest> [--out <file>] [--nonce <text>]` builds a canonical
+    JSON record `{attestation, challenge, node_count, opt_in_nodes, reality, response}`.
+    Without `--nonce` the challenge is derived from the manifest attestation (reproducible);
+    `response = SHA-256("enxio-response:" + attestation + ":" + challenge)`. No network
+    probe is performed; `reality` is explicitly `SIMULATION` (manifest integrity record).
+  - `enxio router check-attestation <manifest> <record.json>` recomputes the attestation,
+    response, and node/opt-in counts; prints `ATTESTATION OK` or `ATTESTATION INVALID`
+    with an actionable hint (exit 1).
+  - `enxio_router::{AttestationRecord, attest_inventory, verify_attestation}` with unit
+    tests for roundtrip, nonce challenge, tampered response, and changed manifest.
+  - CLI tests for attest/check-attestation, invalid nonce (rc=2), tampered record (rc=1),
+    missing record argument (rc=2); `verify.sh` and `smoke-release.sh` cover the flow.
+- ROUTER_HELP and root USAGE list the new subcommands.
+
+### Changed
+
+- Workspace version bumped to 0.8.0; QUALITY Q21 added (DONE), ROADMAP and README updated.
+
 ## [0.7.3] - 2027-01-02
 
 ### Added

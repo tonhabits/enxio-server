@@ -25,7 +25,9 @@ use enxio_core::spec::{
 };
 use enxio_core::trace::ProofTrace;
 use enxio_core::VERSION;
-use enxio_router::{bench_inventory, Inventory, RouterOp};
+use enxio_router::{
+    attest_inventory, bench_inventory, verify_attestation, AttestationRecord, Inventory, RouterOp,
+};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,6 +51,8 @@ USAGE:
   enxio router merge <a> <b> --out <file>
   enxio router split <manifest> --tag <tag> --out-dir <dir>
   enxio router reconfigure <manifest> <ops.json> --out <file>
+  enxio router attest <manifest> [--out <file>] [--nonce <text>]
+  enxio router check-attestation <manifest> <record.json>
   enxio trace verify <file>
   enxio trace export <file> [--json]
   enxio trace append <file> --kind <kind> --payload <payload>
@@ -104,9 +108,16 @@ usage: enxio router <subcommand> [args]
                                split nodes by tag into in/out inventories
   reconfigure <manifest> <ops.json> --out <file>
                                apply add/remove/retag operations deterministically
+  attest <manifest> [--out <file>] [--nonce <text>]
+                               build an offline attestation/challenge record (manifest
+                               hash + opt-in counts; no network probe performed)
+  check-attestation <manifest> <record.json>
+                               verify a recorded attestation against the current manifest
 
 Example:
   enxio router verify examples/router-inventory.json
+  enxio router attest examples/router-inventory.json --out /tmp/att.json
+  enxio router check-attestation examples/router-inventory.json /tmp/att.json
 ";
 
 pub const TRACE_HELP: &str = "\
@@ -550,7 +561,7 @@ fn cmd_router(args: &[String]) -> i32 {
         return 0;
     }
     if args.is_empty() {
-        errln!("usage: enxio router <verify|plan|merge|split|reconfigure> ...");
+        errln!("usage: enxio router <verify|plan|merge|split|reconfigure|attest|check-attestation> ...");
         return 2;
     }
     let sub = args[0].as_str();
@@ -706,6 +717,107 @@ fn cmd_router(args: &[String]) -> i32 {
             outln!("selected: {} nodes attestation={} file={}", selected.nodes.len(), selected.attestation(), sel_path.display());
             outln!("rest: {} nodes attestation={} file={}", rest_inv.nodes.len(), rest_inv.attestation(), rest_path.display());
             0
+        }
+        "attest" => {
+            let pos = positionals(rest, &["--out", "--nonce"]);
+            let file = match pos.first() {
+                Some(f) => f.clone(),
+                None => {
+                    errln!("error: attest requires an inventory manifest");
+                    return 2;
+                }
+            };
+            let nonce = flag_value(rest, "--nonce");
+            if let Some(n) = &nonce {
+                if n.trim().is_empty() || n.len() > 128 || n.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                    errln!("error: --nonce must be 1..=128 chars without whitespace or control characters (hint: use a hex or slug string)");
+                    return 2;
+                }
+            }
+            let inv = match load_inventory(&file) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let errors = inv.validate();
+            if !errors.is_empty() {
+                for e in &errors {
+                    errln!("ERROR: {}", e);
+                }
+                return 1;
+            }
+            let rec = attest_inventory(&inv, nonce.as_deref());
+            let mut out_path = None;
+            if let Some(out) = flag_value(rest, "--out") {
+                if let Err(e) = fs::write(&out, format!("{}\n", json::stringify(&rec.to_json()))) {
+                    errln!("error: write {}: {}", out, e);
+                    return 1;
+                }
+                out_path = Some(out);
+            }
+            outln!("ROUTER ATTESTATION");
+            outln!("attestation: {}", rec.attestation);
+            outln!("challenge: {}", rec.challenge);
+            outln!("response: {}", rec.response);
+            outln!("nodes: {}", rec.node_count);
+            outln!("opt_in_nodes: {}", rec.opt_in_nodes);
+            outln!("reality: {} (manifest integrity record; no network probe performed)", rec.reality);
+            if let Some(out) = out_path {
+                outln!("out: {}", out);
+            }
+            0
+        }
+        "check-attestation" => {
+            let pos = positionals(rest, &[]);
+            if pos.len() < 2 {
+                errln!("error: check-attestation requires <manifest> <record.json>");
+                return 2;
+            }
+            let inv = match load_inventory(&pos[0]) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let errors = inv.validate();
+            if !errors.is_empty() {
+                for e in &errors {
+                    errln!("ERROR: {}", e);
+                }
+                return 1;
+            }
+            let value = match read_json(&pos[1]) {
+                Ok(v) => v,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let rec = match AttestationRecord::from_json(&value) {
+                Ok(r) => r,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            match verify_attestation(&inv, &rec) {
+                Ok(_) => {
+                    outln!("ATTESTATION OK");
+                    outln!("attestation: {}", rec.attestation);
+                    outln!("challenge: {}", rec.challenge);
+                    outln!("response: {}", rec.response);
+                    outln!("nodes: {}", rec.node_count);
+                    outln!("opt_in_nodes: {}", rec.opt_in_nodes);
+                    0
+                }
+                Err(e) => {
+                    errln!("ATTESTATION INVALID: {}", e);
+                    1
+                }
+            }
         }
         "reconfigure" => {
             let pos = positionals(rest, &["--out"]);
@@ -1554,6 +1666,68 @@ mod tests {
         );
         assert_eq!(
             run_cli(&["trace".to_string(), "bogus".to_string(), f]),
+            2
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_attestation_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-attest-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let rec = dir.join("att.json");
+        let r = rec.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "attest".to_string(),
+                inv.to_string(),
+                "--out".to_string(),
+                r.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "check-attestation".to_string(),
+                inv.to_string(),
+                r.clone(),
+            ]),
+            0
+        );
+        let text = fs::read_to_string(&rec).unwrap();
+        assert!(text.contains("\"attestation\""));
+        assert!(text.contains("\"reality\":\"SIMULATION\""));
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "attest".to_string(),
+                inv.to_string(),
+                "--nonce".to_string(),
+                "has space".to_string(),
+            ]),
+            2
+        );
+        let tampered = dir.join("tampered.json");
+        fs::write(&tampered, text.replace("\"opt_in_nodes\":2", "\"opt_in_nodes\":1")).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "check-attestation".to_string(),
+                inv.to_string(),
+                tampered.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "check-attestation".to_string(),
+                inv.to_string(),
+            ]),
             2
         );
         let _ = fs::remove_dir_all(&dir);

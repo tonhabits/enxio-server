@@ -462,6 +462,98 @@ pub fn bench_inventory(count: usize) -> Inventory {
     Inventory { nodes }
 }
 
+/// Offline attestation/challenge record for an inventory (Sprint 2).
+/// Proves manifest integrity and opt-in counts; performs no network probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttestationRecord {
+    pub attestation: String,
+    pub challenge: String,
+    pub response: String,
+    pub node_count: usize,
+    pub opt_in_nodes: usize,
+    pub reality: String,
+}
+
+impl AttestationRecord {
+    pub fn to_json(&self) -> Value {
+        Value::obj(vec![
+            ("attestation", Value::Str(self.attestation.clone())),
+            ("challenge", Value::Str(self.challenge.clone())),
+            ("node_count", Value::Int(self.node_count as i64)),
+            ("opt_in_nodes", Value::Int(self.opt_in_nodes as i64)),
+            ("reality", Value::Str(self.reality.clone())),
+            ("response", Value::Str(self.response.clone())),
+        ])
+    }
+
+    pub fn from_json(v: &Value) -> Result<Self, String> {
+        let field = |name: &str| -> Result<String, String> {
+            v.get(name)
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+                .ok_or_else(|| format!("attestation record missing string {}", name))
+        };
+        let count = |name: &str| -> Result<usize, String> {
+            v.get(name)
+                .and_then(|x| x.as_u64())
+                .map(|n| n as usize)
+                .ok_or_else(|| format!("attestation record missing integer {}", name))
+        };
+        Ok(AttestationRecord {
+            attestation: field("attestation")?,
+            challenge: field("challenge")?,
+            response: field("response")?,
+            node_count: count("node_count")?,
+            opt_in_nodes: count("opt_in_nodes")?,
+            reality: field("reality")?,
+        })
+    }
+}
+
+/// Build a deterministic attestation record for an inventory.
+/// Without a nonce the challenge is derived from the attestation hash, so the
+/// record is reproducible from the manifest alone.
+pub fn attest_inventory(inv: &Inventory, nonce: Option<&str>) -> AttestationRecord {
+    let attestation = inv.attestation();
+    let challenge = match nonce {
+        Some(n) if !n.trim().is_empty() => n.trim().to_string(),
+        _ => sha256_hex(format!("enxio-challenge:{}", attestation).as_bytes()),
+    };
+    let response = sha256_hex(format!("enxio-response:{}:{}", attestation, challenge).as_bytes());
+    AttestationRecord {
+        attestation,
+        challenge,
+        response,
+        node_count: inv.nodes.len(),
+        opt_in_nodes: inv.nodes.iter().filter(|n| n.consent.opt_in).count(),
+        reality: "SIMULATION".to_string(),
+    }
+}
+
+/// Check a recorded attestation against the current manifest.
+pub fn verify_attestation(inv: &Inventory, rec: &AttestationRecord) -> Result<(), String> {
+    let expected = attest_inventory(inv, Some(&rec.challenge));
+    if rec.attestation != expected.attestation {
+        return Err(format!(
+            "attestation mismatch: record {} vs manifest {} (hint: the inventory changed since attestation; re-run `enxio router attest`)",
+            rec.attestation, expected.attestation
+        ));
+    }
+    if rec.response != expected.response {
+        return Err(format!(
+            "challenge response mismatch for challenge {} (hint: the record was edited or produced for another manifest)",
+            rec.challenge
+        ));
+    }
+    if rec.node_count != expected.node_count || rec.opt_in_nodes != expected.opt_in_nodes {
+        return Err(format!(
+            "node count mismatch: record {}/{} vs manifest {}/{} (hint: re-run `enxio router attest`)",
+            rec.opt_in_nodes, rec.node_count, expected.opt_in_nodes, expected.node_count
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeHealth {
     pub node_id: String,
@@ -576,6 +668,31 @@ impl RouterOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attestation_roundtrip_and_tamper_detection() {
+        let inv = Inventory::from_json(&json::parse(include_str!("../../../examples/router-inventory.json")).unwrap()).unwrap();
+        let rec = attest_inventory(&inv, None);
+        assert_eq!(rec.attestation, inv.attestation());
+        assert_eq!(rec.node_count, 2);
+        assert_eq!(rec.opt_in_nodes, 2);
+        assert_eq!(rec.reality, "SIMULATION");
+        let again = attest_inventory(&inv, None);
+        assert_eq!(rec, again);
+        let parsed = AttestationRecord::from_json(&json::parse(&json::stringify(&rec.to_json())).unwrap()).unwrap();
+        assert_eq!(parsed, rec);
+        assert!(verify_attestation(&inv, &parsed).is_ok());
+        let custom = attest_inventory(&inv, Some("nonce-123"));
+        assert_eq!(custom.challenge, "nonce-123");
+        assert_ne!(custom.response, rec.response);
+        assert!(verify_attestation(&inv, &custom).is_ok());
+        let mut bad = rec.clone();
+        bad.response = "0".repeat(64);
+        assert!(verify_attestation(&inv, &bad).is_err());
+        let mut changed = inv.clone();
+        changed.nodes[0].status = "active".to_string();
+        assert!(verify_attestation(&changed, &rec).is_err());
+    }
 
     #[test]
     fn bench_inventory_is_valid_and_deterministic() {

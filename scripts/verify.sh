@@ -91,6 +91,19 @@ grep -q "executed=false" "$TMP/router-plan.txt"
 "$ENXIO" router verify "$TMP/split/rest.json"
 "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/reconfigured.json"
 "$ENXIO" router verify "$TMP/reconfigured.json"
+"$ENXIO" router attest examples/router-inventory.json --out "$TMP/att.json" | tee "$TMP/attest.txt"
+grep -q '^attestation: ' "$TMP/attest.txt"
+grep -q '^reality: SIMULATION' "$TMP/attest.txt"
+"$ENXIO" router check-attestation examples/router-inventory.json "$TMP/att.json" | tee "$TMP/check-att.txt"
+grep -q '^ATTESTATION OK' "$TMP/check-att.txt"
+"$ENXIO" router attest examples/router-inventory.json --nonce nonce-1 --out "$TMP/att-nonce.json" >/dev/null
+grep -q '"challenge":"nonce-1"' "$TMP/att-nonce.json"
+cp "$TMP/att.json" "$TMP/att-bad.json"
+sed -i 's/"opt_in_nodes":2/"opt_in_nodes":1/' "$TMP/att-bad.json"
+if "$ENXIO" router check-attestation examples/router-inventory.json "$TMP/att-bad.json" > "$TMP/att-bad-out.txt" 2>&1; then
+  echo "tampered attestation must be rejected" >&2; exit 1
+fi
+grep -q "ATTESTATION INVALID" "$TMP/att-bad-out.txt"
 
 echo "== capsule =="
 "$ENXIO" capsule plan examples/capsule.json --check api.example.com | tee "$TMP/capsule-plan.txt"
