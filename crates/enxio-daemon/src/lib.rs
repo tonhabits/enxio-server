@@ -16,7 +16,7 @@ macro_rules! errln {
     }};
 }
 
-use enxio_capsule::{append_audit, materialize, CapsuleSpec};
+use enxio_capsule::{append_audit, materialize, verify_materialized, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
@@ -47,6 +47,7 @@ USAGE:
   enxio spec plan <file> [--json]
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
+  enxio capsule verify <dir> [--json]
   enxio router verify <manifest>
   enxio router plan <manifest> [--json]
   enxio router merge <a> <b> --out <file> [--trace <file>]
@@ -101,6 +102,10 @@ usage: enxio capsule <subcommand> [args]
                                default-deny allowlist policy check (descriptive)
   materialize <file> --root <dir>
                                write the capsule directory + audit trace (directory+policy isolation)
+  verify <capsule-dir> [--json]
+                               verify a materialized capsule: policy fingerprint, isolation class,
+                               default-deny network policy, work dir, audit trace chain;
+                               prints capsule_hash
 
 Example:
   enxio capsule plan examples/capsule.json --check api.example.com
@@ -527,6 +532,32 @@ fn cmd_capsule(args: &[String]) -> i32 {
         return 2;
     }
     let sub = args[0].as_str();
+    if sub == "verify" {
+        let rest = &args[1..];
+        let json_out = rest.iter().any(|a| a == "--json");
+        let pos = positionals(rest, &[]);
+        let dir = match pos.first() {
+            Some(d) => d.clone(),
+            None => {
+                errln!("error: capsule verify requires <capsule-dir>");
+                return 2;
+            }
+        };
+        return match verify_materialized(Path::new(&dir)) {
+            Ok(v) => {
+                if json_out {
+                    outln!("{}", json::stringify(&v.to_json()));
+                } else {
+                    print!("{}", v.render(&dir));
+                }
+                0
+            }
+            Err(e) => {
+                errln!("error: {}", e);
+                1
+            }
+        };
+    }
     let pos = positionals(&args[1..], &["--check", "--check-port", "--root"]);
     let file = match pos.first() {
         Some(f) => f.clone(),
@@ -3195,6 +3226,66 @@ mod tests {
         assert_eq!(run_launcher(&["--version".to_string()]), 0);
         assert_eq!(run_launcher(&["--help".to_string()]), 0);
         assert_eq!(run_launcher(&["bogus".to_string()]), 2);
+    }
+
+    #[test]
+    fn capsule_verify_cli() {
+        let cap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/capsule.json");
+        let root = std::env::temp_dir().join(format!("enxio-capsule-verify-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let rs = root.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "materialize".to_string(),
+                cap.to_string(),
+                "--root".to_string(),
+                rs.clone(),
+            ]),
+            0
+        );
+        let value = read_json(cap).unwrap();
+        let spec = CapsuleSpec::from_json(&value).unwrap();
+        let cap_dir = root.join("capsules").join(spec.fingerprint());
+        let cd = cap_dir.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "verify".to_string(), cd.clone()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "verify".to_string(),
+                cd.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(run_cli(&["capsule".to_string(), "verify".to_string()]), 2);
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "verify".to_string(),
+                root.join("nope").to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        let audit = cap_dir.join("audit.trace");
+        let good = fs::read_to_string(&audit).unwrap();
+        fs::write(&audit, good.replacen("materialize", "tampered", 1)).unwrap();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "verify".to_string(), cd.clone()]),
+            1
+        );
+        fs::write(&audit, &good).unwrap();
+        let policy_path = cap_dir.join("policy.json");
+        let policy = fs::read_to_string(&policy_path).unwrap();
+        fs::write(&policy_path, policy.replacen("\"network_default\":\"deny\"", "\"network_default\":\"allow\"", 1)).unwrap();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "verify".to_string(), cd.clone()]),
+            1
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
