@@ -44,6 +44,10 @@ echo "== spec / router / capsule =="
 ./enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run | grep -q "^wrote: false"
 ./enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/reconf.json" >/dev/null
 ./enxio router diff examples/router-inventory.json "$TMP/reconf.json" | grep -q "^diff_hash: "
+./enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/traced.json" --trace "$TMP/mut.trace" | grep -q "^trace: .* seq=1 head="
+./enxio trace verify "$TMP/mut.trace" | grep -q "^records: 1"
+./enxio router rollback examples/router-inventory.json "$TMP/traced.json" --out "$TMP/rollback.json" --trace "$TMP/mut.trace" | grep -q "^trace: .* seq=2 head="
+./enxio trace verify "$TMP/mut.trace" | grep -q "^records: 2"
 ./enxio router rollback examples/router-inventory.json "$TMP/reconf.json" --out "$TMP/rollback.json" | grep -q "^verified: true"
 ./enxio router reconfigure "$TMP/reconf.json" "$TMP/rollback.json" --out "$TMP/restored.json" >/dev/null
 ./enxio router verify "$TMP/restored.json" | grep -q "ROUTER OK"
