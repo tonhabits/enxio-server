@@ -3,6 +3,18 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.2] - 2027-01-02
+
+### Changed
+
+- Q15 periodic domain research: `docs/INSIGHTS-VPS.md` gains a 2027-01-02 section with ten
+  new public 2026 sources (hosthalla, rostr, RackPeek, CoLiPas, starry, kuby, vz, clad,
+  forjar, vpscfgfarm) on spec-hash drift, provenance chains, dry-run mutation previews,
+  LIFO rollback, and secret hygiene; decisions recorded for upcoming cycles
+  (`router reconfigure --dry-run`, provenance via `trace append`, keep FAKTA vs SIMULASI
+  labels, keep rollback self-check).
+- Workspace version bumped to 0.8.2 (docs-only increment).
+
 ## [0.8.1] - 2027-01-02
 
 ### Added

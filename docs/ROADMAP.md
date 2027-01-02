@@ -53,6 +53,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.7.3] Q17 actionable error hints + Q18 per-subcommand help (`--help`, `enxio help <cmd>`).
 - [DONE v0.8.0] Sprint 2: router attestation/challenge record (`router attest`, `router check-attestation`).
 - [DONE v0.8.1] Sprint 2: router plan diff (`router diff [--json]`) and rollback manifest (`router rollback --out`).
+- [DONE v0.8.2] Q15 periodic research refresh (`docs/INSIGHTS-VPS.md` 2027-01-02).
 - `enxio-app` richer dashboard (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.

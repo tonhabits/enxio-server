@@ -72,9 +72,59 @@ README.
 ikon, `enxio vm` version manager dengan data user di `~/.enxio/data/` yang tidak disentuh
 operasi versi. App tetap bisa `--once`/`--version` untuk CI/smoke.
 
+## 2027-01-02 — Riset lanjutan: hash drift, provenance, dry-run, higiene rahasia
+
+**FAKTA (sumber publik, diakses 2027-01-02):**
+- `hosthalla` (Go, 2026) — dashboard self-hosted untuk host/tag/SSH access + agent heartbeat;
+  README memperingatkan ekspor JSON dapat memuat rahasia terdekripsi ("Treat exported JSON
+  files as sensitive"): https://github.com/yazmeyaa/hosthalla
+- `rostr` (2026) — YAML sebagai single source of truth, `rostr --dry-run add ...` untuk
+  preview perubahan, `rostr audit-os --fix`, log operasi: https://github.com/wnstify/rostr
+- `RackPeek` (2026) — CLI + web app inventaris homelab dalam YAML portabel:
+  https://github.com/Timmoth/RackPeek
+- `CoLiPas` (2026) — console operasi self-hosted; riwayat resource hanya mencatat metrik
+  setelah koleksi sukses dan **melabeli sumber nyata vs simulasi** ("labels real and
+  simulated sources"): https://github.com/nmklio/CoLiPas
+- `starry` (2026) — GitOps single-binary; rekonsiliasi drift memakai `ImageId` dan
+  `starry.spec.hash`: https://github.com/perdub/starry
+- `kuby` (2026) — spec deklaratif dengan label `kuby.resource.spec.hash` untuk deteksi drift:
+  https://github.com/mindmain/kuby
+- `vz` — "`vz diff` is the product surface": diff fleet-wide sebagai tampilan utama:
+  https://github.com/nponeccop/vz
+- `clad` — rollback LIFO otomatis saat task gagal, drift detection, audit log JSONL:
+  https://github.com/pepa65/clad
+- `forjar` — hash state per resource (BLAKE3) + provenance chain (state lock, syscall trace,
+  event log) dan output drift `DRIFTED (content_hash changed: blake3:e5f6... → blake3:x9y8...)`:
+  https://github.com/paiml/forjar/blob/main/docs/specifications/forjar-spec.md
+- `vpscfgfarm` — observasi read-only dipisah dari jalur mutasi terikat kontrak (lock, live
+  outage check, backup, sync, build, verify, drift confirmation, unlock):
+  https://github.com/afterdarksys/vpscfgfarm
+
+**HIPOTESIS:** standar 2026 bergeser dari "remote shell otomatis" ke **bukti yang bisa
+diaudit**: hash per objek (spec hash), diff sebagai permukaan produk, provenance chain, dan
+rollback yang bisa diuji. Pengguna juga makin sensitif terhadap rahasia yang bocor lewat
+ekspor. Tool yang menonjolkan "real vs simulated" mendapat kepercayaan lebih.
+
+**KEPUTUSAN (untuk siklus berikutnya):**
+1. Pertahankan `vault:` reference dan jangan pernah mengekspor rahasia; `router attest`/
+   `trace export` hanya berisi hash + metadata (sudah; ditegaskan di docs).
+2. Tambahkan **preview/dry-run** pada jalur mutasi: `router reconfigure --dry-run` yang
+   mencetak diff + attestation hasil tanpa menulis file (meniru `rostr --dry-run` dan kontrak
+   mutasi `vpscfgfarm`).
+3. Perkuat **provenance**: setiap aksi mutasi (reconfigure/rollback) dapat dicatat ke proof
+   trace (`trace append --kind reconfigure --payload <diff_hash>`) — didokumentasikan sebagai
+   alur resmi review.
+4. Label **FAKTA vs SIMULASI** dipertahankan di semua output (health, reality, quota);
+   jangan pernah mengklaim kapasitas fisik atau probe jaringan.
+5. Rollback manifest (v0.8.1) adalah padanan deterministik `clad` LIFO rollback tanpa
+   eksekusi remote; self-check re-apply wajib dipertahankan.
+
 ## Sinyal yang dipantau berikutnya
 
 - Adopsi nyata version manager (berapa versi terpasang; apakah reinstall dipakai).
 - Keluhan GUI/aksesibilitas dari pengguna; kebutuhan tema terang/gelap.
 - Standar keamanan SSH/vault (format referensi kredensial) dan ekspektasi audit log.
-- Permintaan format manifes (YAML vs JSON) — saat ini JSON ketat integer-only demi determinisme.
+- Permintaan format manifes (YAML vs JSON) — saat ini JSON ketat integer-only demi determinisme;
+  `rostr`/`RackPeek` menunjukkan YAML populer, tetapi YAML rapuh untuk determinisme hash.
+- Adopsi dry-run/preview pada alur mutasi (v0.8.3) dan pencatatan provenance ke proof trace.
+- Ekspektasi audit log JSONL (clad/forjar) vs proof trace hash-chain milik ENXIO.
