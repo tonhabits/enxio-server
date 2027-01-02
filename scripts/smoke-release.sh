@@ -65,6 +65,11 @@ echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
 ./enxio daemon status --state-dir "$TMP/state" | grep -q "trace: OK records=2"
 ./enxio-app --once --state-dir "$TMP/state" | grep -q "Exodus Router"
+cp examples/spec-small.json "$TMP/state/spec.json"
+cp examples/router-inventory.json "$TMP/state/inventory.json"
+./enxio-app --once --page fleet --state-dir "$TMP/state" | tee "$TMP/app-fleet.txt" | grep -q "ENXIO-SERVER - fleet view"
+grep -q "claim=SIMULATION" "$TMP/app-fleet.txt"
+grep -q "inventory: 2 nodes" "$TMP/app-fleet.txt"
 
 echo "== desktop GUI smoke =="
 if command -v xvfb-run >/dev/null 2>&1; then
@@ -74,6 +79,9 @@ if command -v xvfb-run >/dev/null 2>&1; then
   GUI_LIGHT="$(xvfb-run -a ./enxio-app --gui --theme light --font-scale 2 --page help --gui-exit-after-ms 1500 --state-dir "$TMP/state")"
   echo "$GUI_LIGHT"
   echo "$GUI_LIGHT" | grep -q "theme=light font_scale=2 page=help"
+  GUI_FLEET="$(xvfb-run -a ./enxio-app --gui --page fleet --gui-exit-after-ms 1500 --state-dir "$TMP/state")"
+  echo "$GUI_FLEET"
+  echo "$GUI_FLEET" | grep -q "page=fleet"
   echo "gui smoke ok"
 else
   echo "xvfb-run not available; skipping GUI smoke"

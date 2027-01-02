@@ -30,8 +30,8 @@ enxio-app — ENXIO-SERVER dashboard
 
 USAGE:
   enxio-app [--gui] [--state-dir <dir>] [--theme dark|light] [--font-scale 0..2]
-            [--page overview|help] [--gui-exit-after-ms <ms>]
-  enxio-app --once [--state-dir <dir>]
+            [--page overview|fleet|help] [--gui-exit-after-ms <ms>]
+  enxio-app --once [--state-dir <dir>] [--page overview|fleet]
   enxio-app --tui [--state-dir <dir>]
   enxio-app --version
   enxio-app --help
@@ -39,12 +39,13 @@ USAGE:
 MODES:
   --gui                   native desktop window (Linux X11 / Windows Win32); default when
                           a display is available (always default on Windows)
-  --once                  print one deterministic text frame and exit (CI/smoke)
+  --once                  print one deterministic text frame (overview, or fleet with
+                          --page fleet) and exit (CI/smoke)
   --tui                   interactive terminal dashboard ([r] refresh, [q] quit)
   --gui-exit-after-ms N   close the GUI window automatically after N ms (smoke tests)
   --theme dark|light      color theme (saved to ~/.enxio/ui.json when toggled with T)
   --font-scale 0|1|2      small / normal / large text (also +/- keys)
-  --page overview|help    initial GUI view (Tab switches)
+  --page overview|fleet|help  initial view (Tab cycles overview -> fleet -> help)
 
 KEYS (GUI): Tab view | T theme | +/- text size | R refresh | Q / Esc quit
 
@@ -117,10 +118,10 @@ pub fn cycle_font_scale(scale: u32, delta: i32) -> u32 {
 }
 
 pub fn next_page(page: &str) -> String {
-    if page == "overview" {
-        "help".to_string()
-    } else {
-        "overview".to_string()
+    match page {
+        "overview" => "fleet".to_string(),
+        "fleet" => "help".to_string(),
+        _ => "overview".to_string(),
     }
 }
 
@@ -128,7 +129,8 @@ pub fn help_lines() -> Vec<String> {
     vec![
         "ENXIO-SERVER - help & about".to_string(),
         "Keys : Tab switch view | T theme | +/- text size | R refresh | Q/Esc quit".to_string(),
-        "View : overview = daemon heartbeat + audit trace + vision summaries".to_string(),
+        "View : Tab cycles overview (daemon heartbeat + audit trace) -> fleet -> help".to_string(),
+        "Fleet: spec.json + inventory.json in state dir -> capacity, quota, ports, nodes, attest".to_string(),
         "V1   : Exodus Router - opt-in VPS inventory, manifests, capsules".to_string(),
         "V2   : Engineered VPS - declarative capacity/OS/ports, 100 TB cap, SIMULATION".to_string(),
         "Core : deterministic zero-LLM, SHA-256 proof trace, FAKTA vs SIMULASI".to_string(),
@@ -138,11 +140,107 @@ pub fn help_lines() -> Vec<String> {
     ]
 }
 
+fn read_state_json(state_dir: &Path, name: &str) -> Option<Value> {
+    let text = fs::read_to_string(state_dir.join(name)).ok()?;
+    json::parse(&text).ok()
+}
+
+/// Fleet view: reads `spec.json` and `inventory.json` from the state dir and renders a
+/// deterministic ASCII summary (capacity, quota, ports, nodes, attestation). Read-only.
+pub fn fleet_lines(state_dir: &Path) -> Vec<String> {
+    let mut lines = Vec::new();
+    lines.push("ENXIO-SERVER - fleet view".to_string());
+    match read_state_json(state_dir, "spec.json").map(|v| enxio_core::spec::parse_specs(&v)) {
+        Some(Ok(specs)) => {
+            let quota = enxio_core::spec::fleet_quota(&specs);
+            let first = &specs[0];
+            lines.push(format!(
+                "spec     : {} ({} specs) os={} claim={}",
+                first.name,
+                specs.len(),
+                first.os.as_string(),
+                first.claim_class()
+            ));
+            lines.push(format!(
+                "capacity : disk={} GB ram={} GB vram={} GB nvme={} GB",
+                first.capacity.disk_gb,
+                first.capacity.ram_gb,
+                first.capacity.vram_gb,
+                first.capacity.nvme_gb
+            ));
+            lines.push(format!(
+                "quota    : disk={} GB ram={} GB vram={} GB nvme={} GB over_target={}",
+                quota.quota.disk_gb,
+                quota.quota.ram_gb,
+                quota.quota.vram_gb,
+                quota.quota.nvme_gb,
+                quota.over_target
+            ));
+            let ports: Vec<String> = first
+                .ports
+                .iter()
+                .map(|p| format!("{}:{}:{}/{}", p.name, p.mode, p.port, p.protocol))
+                .collect();
+            lines.push(format!(
+                "ports    : {}",
+                if ports.is_empty() { "-".to_string() } else { ports.join(", ") }
+            ));
+            lines.push(format!("spec_hash: {}", short(&first.spec_hash())));
+            lines.push(format!("fleet    : {}", short(&quota.fleet_hash)));
+        }
+        Some(Err(e)) => lines.push(format!("spec     : invalid ({})", e)),
+        None => lines.push(
+            "spec     : no spec.json in state dir (copy a spec there to see fleet data)"
+                .to_string(),
+        ),
+    }
+    match read_state_json(state_dir, "inventory.json")
+        .map(|v| enxio_router::Inventory::from_json(&v))
+    {
+        Some(Ok(inv)) => {
+            let errors = inv.validate();
+            if errors.is_empty() {
+                let active = inv.nodes.iter().filter(|n| n.status == "active").count();
+                let idle = inv.nodes.iter().filter(|n| n.status == "idle").count();
+                let retired = inv.nodes.iter().filter(|n| n.status == "retired").count();
+                lines.push(format!(
+                    "inventory: {} nodes (active={} idle={} retired={})",
+                    inv.nodes.len(),
+                    active,
+                    idle,
+                    retired
+                ));
+                lines.push(format!("attest   : {}", short(&inv.attestation())));
+                let sorted = inv.sorted();
+                for node in sorted.nodes.iter().take(6) {
+                    lines.push(format!(
+                        "node     : {} {} [{}]",
+                        node.id,
+                        node.status,
+                        node.tags.join(",")
+                    ));
+                }
+                if sorted.nodes.len() > 6 {
+                    lines.push(format!("node     : ... {} more", sorted.nodes.len() - 6));
+                }
+            } else {
+                lines.push(format!("inventory: invalid ({})", errors[0]));
+            }
+        }
+        Some(Err(e)) => lines.push(format!("inventory: invalid ({})", e)),
+        None => lines.push(
+            "inventory: no inventory.json in state dir (opt-in manifest required)".to_string(),
+        ),
+    }
+    lines.push("reality  : SIMULATION - descriptive only, no network probe, no secrets".to_string());
+    lines
+}
+
 pub fn page_lines(state_dir: &Path, page: &str) -> Vec<String> {
-    if page == "help" {
-        help_lines()
-    } else {
-        dashboard_lines(state_dir)
+    match page {
+        "help" => help_lines(),
+        "fleet" => fleet_lines(state_dir),
+        _ => dashboard_lines(state_dir),
     }
 }
 
@@ -404,8 +502,11 @@ pub fn run_app(args: &[String]) -> i32 {
             }
             "--page" => {
                 if let Some(v) = args.get(i + 1) {
-                    if v != "overview" && v != "help" {
-                        let _ = writeln!(io::stderr(), "error: --page must be overview or help");
+                    if v != "overview" && v != "fleet" && v != "help" {
+                        let _ = writeln!(
+                            io::stderr(),
+                            "error: --page must be overview, fleet, or help"
+                        );
                         return 2;
                     }
                     opts.page = Some(v.clone());
@@ -440,7 +541,13 @@ pub fn run_app(args: &[String]) -> i32 {
         i += 1;
     }
     if once {
-        emit(&render_frame(&state_dir));
+        if opts.page.as_deref() == Some("fleet") {
+            for line in fleet_lines(&state_dir) {
+                emit(&line);
+            }
+        } else {
+            emit(&render_frame(&state_dir));
+        }
         return 0;
     }
     if tui {
@@ -501,6 +608,34 @@ mod tests {
     }
 
     #[test]
+    fn fleet_view_reads_spec_and_inventory() {
+        let dir = std::env::temp_dir().join(format!("enxio-app-fleet-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("spec.json"), include_str!("../../../examples/spec-small.json")).unwrap();
+        fs::write(
+            dir.join("inventory.json"),
+            include_str!("../../../examples/router-inventory.json"),
+        )
+        .unwrap();
+        let lines = fleet_lines(&dir);
+        let text = lines.join("\n");
+        assert!(text.contains("ENXIO-SERVER - fleet view"));
+        assert!(text.contains("claim=SIMULATION"));
+        assert!(text.contains("ports    : rdp-ingress:ingress:3389/tcp"));
+        assert!(text.contains("inventory: 2 nodes (active=1 idle=1 retired=0)"));
+        assert!(text.contains("attest   : "));
+        assert!(text.contains("node     : eu-1 active [europe,pool-a]"));
+        assert!(text.contains("reality  : SIMULATION"));
+        assert!(lines.iter().all(|l| l.is_ascii()));
+        let empty = fleet_lines(&std::env::temp_dir().join("enxio-app-fleet-missing-dir"));
+        assert!(empty.iter().any(|l| l.contains("no spec.json")));
+        assert!(empty.iter().any(|l| l.contains("no inventory.json")));
+        assert!(page_lines(&dir, "fleet") == lines);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn version_flag() {
         assert_eq!(run_app(&["--version".to_string()]), 0);
     }
@@ -517,6 +652,16 @@ mod tests {
         assert_eq!(run_app(&["--theme".to_string(), "neon".to_string()]), 2);
         assert_eq!(run_app(&["--font-scale".to_string(), "9".to_string()]), 2);
         assert_eq!(run_app(&["--page".to_string(), "bogus".to_string()]), 2);
+        assert_eq!(
+            run_app(&[
+                "--once".to_string(),
+                "--page".to_string(),
+                "fleet".to_string(),
+                "--state-dir".to_string(),
+                "/nonexistent-enxio-dir".to_string(),
+            ]),
+            0
+        );
     }
 
     #[test]
@@ -526,7 +671,8 @@ mod tests {
         assert_eq!(cycle_font_scale(1, 1), 2);
         assert_eq!(cycle_font_scale(2, 1), 2);
         assert_eq!(cycle_font_scale(0, -1), 0);
-        assert_eq!(next_page("overview"), "help");
+        assert_eq!(next_page("overview"), "fleet");
+        assert_eq!(next_page("fleet"), "help");
         assert_eq!(next_page("help"), "overview");
         let help = help_lines();
         assert!(help.iter().any(|l| l.contains("Keys")));
