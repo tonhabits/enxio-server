@@ -67,6 +67,7 @@ USAGE:
   enxio vault refs <file>... [--json]
   enxio vault init <vault.json>
   enxio vault check <vault.json> <manifest.json>... [--json]
+  enxio doctor [--state-dir <dir>] [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -224,6 +225,15 @@ check  Verify every vault:<name> handle required by the manifests exists in the 
 Exits 1 on unreadable/invalid JSON, malformed handles, missing refs, or unsafe perms.
 ";
 
+pub const DOCTOR_HELP: &str = "\
+usage: enxio doctor [--state-dir <dir>] [--json]
+
+Read-only health check for a state directory (default .enxio): daemon heartbeat,
+spec.json, inventory.json, daemon.trace proof chain, and (when ready) the audit_hash.
+Reports ok/warn/fail checks and a doctor_hash. Missing optional files are warnings;
+unreadable/invalid files are failures. Exits 1 when any check fails.
+";
+
 fn subcommand_help(name: &str) -> Option<&'static str> {
     match name {
         "spec" => Some(SPEC_HELP),
@@ -235,6 +245,7 @@ fn subcommand_help(name: &str) -> Option<&'static str> {
         "bench" => Some(BENCH_HELP),
         "audit" => Some(AUDIT_HELP),
         "vault" => Some(VAULT_HELP),
+        "doctor" => Some(DOCTOR_HELP),
         _ => None,
     }
 }
@@ -294,7 +305,7 @@ pub fn run_cli(args: &[String]) -> i32 {
                     return 0;
                 }
                 errln!(
-                    "error: unknown help topic {:?} (try: spec, capsule, router, trace, daemon, vm, bench, audit, vault)",
+                    "error: unknown help topic {:?} (try: spec, capsule, router, trace, daemon, vm, bench, audit, vault, doctor)",
                     argv[1]
                 );
                 return 2;
@@ -310,6 +321,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         "bench" => cmd_bench(&argv[1..]),
         "audit" => cmd_audit(&argv[1..]),
         "vault" => cmd_vault(&argv[1..]),
+        "doctor" => cmd_doctor(&argv[1..]),
         "daemon" => cmd_daemon(&argv[1..]),
         "vm" => cmd_vm(&argv[1..]),
         other => {
@@ -1995,6 +2007,220 @@ fn cmd_vault_check(args: &[String]) -> i32 {
     0
 }
 
+fn cmd_doctor(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", DOCTOR_HELP);
+        return 0;
+    }
+    let json_out = args.iter().any(|a| a == "--json");
+    let dir = match flag_value(args, "--state-dir") {
+        Some(d) => d,
+        None => {
+            if args.iter().any(|a| a == "--state-dir") {
+                errln!("error: --state-dir requires a directory path");
+                return 2;
+            }
+            ".enxio".to_string()
+        }
+    };
+    let root = Path::new(&dir);
+    let mut checks: Vec<(String, String, String)> = Vec::new();
+    let mut specs_ok: Option<Vec<VpsSpec>> = None;
+    let mut inv_ok: Option<Inventory> = None;
+    let mut trace_ok: Option<(usize, String)> = None;
+    if !root.is_dir() {
+        checks.push((
+            "state_dir".to_string(),
+            "fail".to_string(),
+            format!("{} not found (hint: pass --state-dir <dir> or start enxio-serverd)", dir),
+        ));
+    } else {
+        let hb = root.join("heartbeat.json");
+        if !hb.exists() {
+            checks.push((
+                "daemon".to_string(),
+                "warn".to_string(),
+                "no heartbeat.json (daemon not started for this state dir)".to_string(),
+            ));
+        } else {
+            match fs::read_to_string(&hb).map_err(|e| e.to_string()).and_then(|t| json::parse(&t)) {
+                Ok(v) => {
+                    let status = v.get("status").and_then(|x| x.as_str()).unwrap_or("unknown");
+                    let tick = v.get("tick").and_then(|x| x.as_u64()).unwrap_or(0);
+                    checks.push((
+                        "daemon".to_string(),
+                        "ok".to_string(),
+                        format!("status={} tick={}", status, tick),
+                    ));
+                }
+                Err(e) => checks.push((
+                    "daemon".to_string(),
+                    "fail".to_string(),
+                    format!("heartbeat.json unreadable: {}", e),
+                )),
+            }
+        }
+        let spec_path = root.join("spec.json");
+        if !spec_path.exists() {
+            checks.push((
+                "spec".to_string(),
+                "warn".to_string(),
+                "no spec.json (copy a spec there to include vision 2)".to_string(),
+            ));
+        } else {
+            let sp = spec_path.to_string_lossy().to_string();
+            match read_json(&sp).and_then(|v| parse_specs(&v)) {
+                Ok(specs) => {
+                    let mut errors = Vec::new();
+                    for spc in &specs {
+                        errors.extend(spc.validate());
+                    }
+                    if errors.is_empty() {
+                        let first = &specs[0];
+                        checks.push((
+                            "spec".to_string(),
+                            "ok".to_string(),
+                            format!("{} ({} specs) os={} claim={}", first.name, specs.len(), first.os.as_string(), first.claim_class()),
+                        ));
+                        specs_ok = Some(specs);
+                    } else {
+                        checks.push(("spec".to_string(), "fail".to_string(), errors[0].clone()));
+                    }
+                }
+                Err(e) => checks.push(("spec".to_string(), "fail".to_string(), e)),
+            }
+        }
+        let inv_path = root.join("inventory.json");
+        if !inv_path.exists() {
+            checks.push((
+                "inventory".to_string(),
+                "warn".to_string(),
+                "no inventory.json (opt-in manifest required for vision 1)".to_string(),
+            ));
+        } else {
+            let ip = inv_path.to_string_lossy().to_string();
+            match load_inventory(&ip) {
+                Ok(inv) => {
+                    let errors = inv.validate();
+                    if errors.is_empty() {
+                        let opt_in = inv.nodes.iter().filter(|n| n.consent.opt_in).count();
+                        checks.push((
+                            "inventory".to_string(),
+                            "ok".to_string(),
+                            format!("{} nodes opt_in={}", inv.nodes.len(), opt_in),
+                        ));
+                        inv_ok = Some(inv);
+                    } else {
+                        checks.push(("inventory".to_string(), "fail".to_string(), errors[0].clone()));
+                    }
+                }
+                Err(e) => checks.push(("inventory".to_string(), "fail".to_string(), e)),
+            }
+        }
+        let trace_path = root.join("daemon.trace");
+        let mut trace_failed = false;
+        if !trace_path.exists() {
+            checks.push((
+                "trace".to_string(),
+                "warn".to_string(),
+                "no daemon.trace yet (run enxio-serverd --state-dir <dir>)".to_string(),
+            ));
+        } else {
+            match fs::read_to_string(&trace_path) {
+                Ok(text) => match ProofTrace::from_text(&text) {
+                    Ok(t) => match t.verify() {
+                        Ok(_) => {
+                            let head = t.head();
+                            checks.push((
+                                "trace".to_string(),
+                                "ok".to_string(),
+                                format!("OK records={} head={}", t.records.len(), head),
+                            ));
+                            trace_ok = Some((t.records.len(), head));
+                        }
+                        Err(e) => {
+                            checks.push(("trace".to_string(), "fail".to_string(), format!("INVALID ({})", e)));
+                            trace_failed = true;
+                        }
+                    },
+                    Err(e) => {
+                        checks.push(("trace".to_string(), "fail".to_string(), format!("PARSE ERROR ({})", e)));
+                        trace_failed = true;
+                    }
+                },
+                Err(e) => {
+                    checks.push(("trace".to_string(), "fail".to_string(), format!("unreadable: {}", e)));
+                    trace_failed = true;
+                }
+            }
+        }
+        match (specs_ok, inv_ok) {
+            (Some(specs), Some(inv)) if !trace_failed => {
+                let body = audit_body(&specs, &inv, trace_ok);
+                let hash = sha256_hex(json::stringify(&body).as_bytes());
+                checks.push((
+                    "audit".to_string(),
+                    "ok".to_string(),
+                    format!("audit_hash={}", hash),
+                ));
+            }
+            (Some(_), Some(_)) => checks.push((
+                "audit".to_string(),
+                "warn".to_string(),
+                "skipped (fix the trace check first)".to_string(),
+            )),
+            _ => checks.push((
+                "audit".to_string(),
+                "warn".to_string(),
+                "skipped (spec/inventory not ready)".to_string(),
+            )),
+        }
+    }
+    let ok = checks.iter().filter(|c| c.1 == "ok").count();
+    let warn = checks.iter().filter(|c| c.1 == "warn").count();
+    let fail = checks.iter().filter(|c| c.1 == "fail").count();
+    let items: Vec<Value> = checks
+        .iter()
+        .map(|(name, status, detail)| {
+            Value::obj(vec![
+                ("detail", Value::Str(detail.clone())),
+                ("name", Value::Str(name.clone())),
+                ("status", Value::Str(status.clone())),
+            ])
+        })
+        .collect();
+    let body = Value::obj(vec![
+        ("checks", Value::Arr(items)),
+        ("fails", Value::Int(fail as i64)),
+        ("ok", Value::Int(ok as i64)),
+        ("reality", Value::Str("DIAGNOSTIC (read-only; no network, no secrets)".to_string())),
+        ("warns", Value::Int(warn as i64)),
+    ]);
+    let doctor_hash = sha256_hex(json::stringify(&body).as_bytes());
+    if json_out {
+        let mut pairs = match body {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("doctor_hash".to_string(), Value::Str(doctor_hash.clone())));
+        outln!("{}", json::stringify(&Value::Obj(pairs.into_iter().collect())));
+        return if fail == 0 { 0 } else { 1 };
+    }
+    outln!("ENXIO DOCTOR");
+    outln!("state_dir: {}", dir);
+    for (name, status, detail) in &checks {
+        outln!("{}: {} ({})", status, name, detail);
+    }
+    outln!("summary: ok={} warn={} fail={}", ok, warn, fail);
+    outln!("reality: DIAGNOSTIC (read-only; no network, no secrets)");
+    outln!("doctor_hash: {}", doctor_hash);
+    if fail == 0 {
+        0
+    } else {
+        1
+    }
+}
+
 fn cmd_bench(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print!("{}", BENCH_HELP);
@@ -3271,7 +3497,7 @@ mod tests {
 
     #[test]
     fn subcommand_help_cli() {
-        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench", "audit", "vault"] {
+        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench", "audit", "vault", "doctor"] {
             assert_eq!(
                 run_cli(&[cmd.to_string(), "--help".to_string()]),
                 0,
@@ -3581,6 +3807,58 @@ mod tests {
             ]),
             1
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-doctor-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let ds = dir.to_string_lossy().to_string();
+        assert_eq!(run_cli(&["doctor".to_string(), "--state-dir".to_string(), ds.clone()]), 0);
+        assert_eq!(
+            run_cli(&[
+                "doctor".to_string(),
+                "--state-dir".to_string(),
+                ds.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(run_cli(&["doctor".to_string(), "--state-dir".to_string()]), 2);
+        assert_eq!(
+            run_cli(&[
+                "doctor".to_string(),
+                "--state-dir".to_string(),
+                dir.join("missing").to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        fs::write(
+            dir.join("spec.json"),
+            include_str!("../../../examples/spec-small.json"),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("inventory.json"),
+            include_str!("../../../examples/router-inventory.json"),
+        )
+        .unwrap();
+        let mut trace = ProofTrace::new();
+        trace.append("tick", "1");
+        fs::write(dir.join("daemon.trace"), trace.to_text()).unwrap();
+        fs::write(dir.join("heartbeat.json"), r#"{"status":"ok","tick":1}"#).unwrap();
+        assert_eq!(run_cli(&["doctor".to_string(), "--state-dir".to_string(), ds.clone()]), 0);
+        fs::write(dir.join("spec.json"), r#"{"name":"bad"}"#).unwrap();
+        assert_eq!(run_cli(&["doctor".to_string(), "--state-dir".to_string(), ds.clone()]), 1);
+        fs::write(
+            dir.join("spec.json"),
+            include_str!("../../../examples/spec-small.json"),
+        )
+        .unwrap();
+        fs::write(dir.join("daemon.trace"), "tampered\n").unwrap();
+        assert_eq!(run_cli(&["doctor".to_string(), "--state-dir".to_string(), ds.clone()]), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -3,6 +3,19 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.24.0] - 2027-01-02
+
+### Added
+
+- `enxio doctor [--state-dir <dir>] [--json]`: read-only health check for a state directory
+  (default `.enxio`). Checks `heartbeat.json` (daemon status/tick), `spec.json` (parse +
+  validate), `inventory.json` (load + validate + opt-in count), `daemon.trace` (proof chain
+  verify), and computes `audit_hash` when spec/inventory are valid and the trace is absent or
+  valid. Missing optional files are `warn`; unreadable/invalid files or a missing state dir
+  are `fail` and exit 1. Prints `ENXIO DOCTOR`, per-check lines, `summary: ok=.. warn=..
+  fail=..`, `reality: DIAGNOSTIC (read-only; no network, no secrets)`, and `doctor_hash`
+  (SHA-256 of the canonical body); `--json` is canonical.
+
 ## [0.23.0] - 2027-01-02
 
 ### Changed

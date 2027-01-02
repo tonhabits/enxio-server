@@ -497,6 +497,48 @@ APP_HASH="$(awk '/^audit    : /{print $3}' "$TMP/app-audit.txt")"
 [ -n "$CLI_HASH" ] && [ "$CLI_HASH" = "$APP_HASH" ] || { echo "app audit_hash ($APP_HASH) != cli audit_hash ($CLI_HASH)" >&2; exit 1; }
 grep -q "^audit    : $CLI_HASH$" "$TMP/app-audit.txt"
 
+echo "== doctor (v0.24.0) =="
+"$ENXIO" doctor --state-dir "$TMP/state" | tee "$TMP/doctor.txt"
+grep -q '^ENXIO DOCTOR' "$TMP/doctor.txt"
+grep -q '^state_dir: ' "$TMP/doctor.txt"
+grep -q '^ok: daemon (status=ok tick=3)' "$TMP/doctor.txt"
+grep -q '^ok: spec (enxio-edge-4gb' "$TMP/doctor.txt"
+grep -q '^ok: inventory (2 nodes opt_in=2)' "$TMP/doctor.txt"
+grep -q '^ok: trace (OK records=3 head=' "$TMP/doctor.txt"
+grep -q "^ok: audit (audit_hash=$CLI_HASH)" "$TMP/doctor.txt"
+grep -q '^summary: ok=5 warn=0 fail=0' "$TMP/doctor.txt"
+grep -q '^reality: DIAGNOSTIC (read-only; no network, no secrets)' "$TMP/doctor.txt"
+grep -q '^doctor_hash: ' "$TMP/doctor.txt"
+"$ENXIO" doctor --state-dir "$TMP/state" --json > "$TMP/doctor1.json"
+"$ENXIO" doctor --state-dir "$TMP/state" --json > "$TMP/doctor2.json"
+diff -u "$TMP/doctor1.json" "$TMP/doctor2.json"
+grep -q '"fails":0' "$TMP/doctor1.json"
+grep -q '"ok":5' "$TMP/doctor1.json"
+grep -q '"warns":0' "$TMP/doctor1.json"
+grep -q '"name":"audit"' "$TMP/doctor1.json"
+grep -q '"doctor_hash"' "$TMP/doctor1.json"
+mkdir -p "$TMP/empty-state"
+"$ENXIO" doctor --state-dir "$TMP/empty-state" | tee "$TMP/doctor-empty.txt"
+grep -q '^warn: daemon (' "$TMP/doctor-empty.txt"
+grep -q '^warn: spec (' "$TMP/doctor-empty.txt"
+grep -q '^warn: inventory (' "$TMP/doctor-empty.txt"
+grep -q '^warn: trace (' "$TMP/doctor-empty.txt"
+grep -q '^summary: ok=0 warn=5 fail=0' "$TMP/doctor-empty.txt"
+cp -r "$TMP/state" "$TMP/state-bad"
+sed -i 's/"tick"/"tock"/' "$TMP/state-bad/daemon.trace"
+if "$ENXIO" doctor --state-dir "$TMP/state-bad" > "$TMP/doctor-bad.txt" 2>&1; then
+  echo "doctor on tampered state dir must fail" >&2; exit 1
+fi
+grep -q '^fail: trace (' "$TMP/doctor-bad.txt"
+grep -q '^warn: audit (skipped' "$TMP/doctor-bad.txt"
+grep -q '^summary: ok=3 warn=1 fail=1' "$TMP/doctor-bad.txt"
+if "$ENXIO" doctor --state-dir "$TMP/no-such-state" >/dev/null 2>&1; then
+  echo "doctor on missing state dir must fail" >&2; exit 1
+fi
+if "$ENXIO" doctor --state-dir >/dev/null 2>&1; then
+  echo "doctor --state-dir without value must fail" >&2; exit 1
+fi
+
 echo "== version manager =="
 VHOME="$TMP/vm-home"
 mkdir -p "$VHOME/data"
