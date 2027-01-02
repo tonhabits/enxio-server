@@ -29,6 +29,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q19 | Kinerja armada besar (100+ spec/node) tetap instan & deterministik | DONE | v0.7.2: `enxio bench [--count N] [--json]` (generator `bench_specs` + `bench_inventory`, 120 spec + 120 node, dua kali run dibandingkan), `scripts/bench.sh` di CI Linux (assert hash sama + `elapsed_ms` ≤ 3000), `verify.sh` + smoke arsip |
 | Q20 | Export trace/diff untuk review (mis. JSON) agar bisa ditempel ke PR | DONE | v0.6.0: `spec show/diff/quota --json`; v0.7.0: `enxio trace export [--json]` (JSON kanonik + `export_hash` + `valid`) dan `enxio trace append --kind --payload` (tolak chain tamper, tulis atomik) |
 | Q21 | Exodus Router: bukti integritas inventaris (attestation/challenge) yang bisa direkam & diverifikasi offline | DONE | v0.8.0: `enxio router attest <manifest> [--out] [--nonce]` (record kanonik attestation/challenge/response/opt_in_nodes, reality SIMULATION, tanpa probe jaringan) + `enxio router check-attestation <manifest> <record>` (OK/INVALID + hint); tes roundtrip/nonce/tamper/perubahan manifest + verify.sh + smoke arsip |
+| Q22 | Exodus Router: plan diff terbaca (before→after + hash) dan rollback manifest deterministik | DONE | v0.8.1: `enxio router diff <from> <to> [--json]` (added/removed/changed per field + `diff_hash`) + `enxio router rollback <from> <to> --out <ops.json>` (ops revert, self-check re-apply = attestation `<from>`, `verified: true`); tes unit + CLI + verify.sh + smoke arsip (diff → rollback → reconfigure → verify) |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -74,7 +75,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.7.2 | Q19 DONE: benchmark deterministik 120 spec + 120 node (`enxio bench`, `scripts/bench.sh` di CI) | unit test core/router/CLI + bench.sh + smoke arsip |
 | v0.7.3 | Q17 DONE (hint actionable di semua error validasi + CLI read/parse), Q18 DONE (help per subcommand + `enxio help <cmd>`) | unit test + verify.sh + smoke arsip |
 | v0.8.0 | Q21: router attestation/challenge record offline (`router attest`, `router check-attestation`) | unit test router + CLI + verify.sh + smoke arsip |
-| v0.8.x (rencana) | Plan diff & rollback manifest (Sprint 2), Q15 berkala INSIGHTS-VPS | tes + docs |
+| v0.8.1 | Q22: router plan diff + rollback manifest (`router diff`, `router rollback`) | unit test + CLI + verify.sh + smoke arsip |
+| v0.8.x (rencana) | Q15 berkala INSIGHTS-VPS, `enxio-app` fleet/spec views | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)

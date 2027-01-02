@@ -3,6 +3,33 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.1] - 2027-01-02
+
+### Added
+
+- Sprint 2 — Exodus Router plan diff and rollback manifest:
+  - `enxio router diff <from> <to> [--json]` computes a deterministic plan diff:
+    `added`/`removed` node ids and field-level `changed` entries (`id`, `field`,
+    `before`, `after` for host/port/user/auth_ref/consent/tags/capacity/os/status),
+    plus `from_attestation`, `to_attestation`, and `diff_hash` (SHA-256 of the canonical
+    diff body). Human output lists `add:`/`remove:`/`change:` lines.
+  - `enxio router rollback <from> <to> --out <ops.json>` writes reconfigure ops that turn
+    `<to>` back into `<from>`: tag/status/capacity changes use targeted ops, structural
+    changes (host/port/user/auth_ref/consent/os) use remove+add, missing nodes are added
+    and extra nodes removed. The ops are re-applied in-process and must reproduce
+    `<from>`'s attestation before the file is written (`verified: true`).
+  - `enxio_router::{NodeChange, InventoryDiff, Inventory::diff, Inventory::rollback_ops}`
+    and `RouterOp::to_json`; unit test covers diff fields, hash stability, rollback of
+    changed/added/removed/structural nodes reproducing the original attestation.
+  - CLI tests for diff (human + JSON), rollback + reconfigure roundtrip, missing flags
+    (rc=2); `verify.sh` and `smoke-release.sh` cover diff → rollback → reconfigure →
+    verify from the release archive.
+- ROUTER_HELP and root USAGE list `diff` and `rollback`.
+
+### Changed
+
+- Workspace version bumped to 0.8.1; QUALITY Q22 added (DONE), ROADMAP and README updated.
+
 ## [0.8.0] - 2027-01-02
 
 ### Added

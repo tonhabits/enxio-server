@@ -53,6 +53,8 @@ USAGE:
   enxio router reconfigure <manifest> <ops.json> --out <file>
   enxio router attest <manifest> [--out <file>] [--nonce <text>]
   enxio router check-attestation <manifest> <record.json>
+  enxio router diff <from> <to> [--json]
+  enxio router rollback <from> <to> --out <ops.json>
   enxio trace verify <file>
   enxio trace export <file> [--json]
   enxio trace append <file> --kind <kind> --payload <payload>
@@ -113,11 +115,17 @@ usage: enxio router <subcommand> [args]
                                hash + opt-in counts; no network probe performed)
   check-attestation <manifest> <record.json>
                                verify a recorded attestation against the current manifest
+  diff <from> <to> [--json]    deterministic plan diff: added/removed nodes + field changes
+  rollback <from> <to> --out <ops.json>
+                               write reconfigure ops that turn <to> back into <from>
+                               (verified by re-applying them before writing)
 
 Example:
   enxio router verify examples/router-inventory.json
   enxio router attest examples/router-inventory.json --out /tmp/att.json
   enxio router check-attestation examples/router-inventory.json /tmp/att.json
+  enxio router diff examples/router-inventory.json /tmp/merged.json
+  enxio router rollback examples/router-inventory.json /tmp/merged.json --out /tmp/rollback.json
 ";
 
 pub const TRACE_HELP: &str = "\
@@ -561,7 +569,7 @@ fn cmd_router(args: &[String]) -> i32 {
         return 0;
     }
     if args.is_empty() {
-        errln!("usage: enxio router <verify|plan|merge|split|reconfigure|attest|check-attestation> ...");
+        errln!("usage: enxio router <verify|plan|merge|split|reconfigure|attest|check-attestation|diff|rollback> ...");
         return 2;
     }
     let sub = args[0].as_str();
@@ -818,6 +826,125 @@ fn cmd_router(args: &[String]) -> i32 {
                     1
                 }
             }
+        }
+        "diff" => {
+            let pos = positionals(rest, &[]);
+            if pos.len() < 2 {
+                errln!("error: diff requires <from> <to>");
+                return 2;
+            }
+            let from = match load_inventory(&pos[0]) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let to = match load_inventory(&pos[1]) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            for inv in [&from, &to] {
+                let errors = inv.validate();
+                if !errors.is_empty() {
+                    for e in &errors {
+                        errln!("ERROR: {}", e);
+                    }
+                    return 1;
+                }
+            }
+            let diff = from.diff(&to);
+            if rest.iter().any(|a| a == "--json") {
+                outln!("{}", json::stringify(&diff.to_json()));
+                return 0;
+            }
+            outln!("ROUTER DIFF");
+            outln!("from_attestation: {}", diff.from_attestation);
+            outln!("to_attestation: {}", diff.to_attestation);
+            outln!("added: {}", diff.added.len());
+            outln!("removed: {}", diff.removed.len());
+            outln!("changed: {}", diff.changed.len());
+            for id in &diff.added {
+                outln!("add: node={}", id);
+            }
+            for id in &diff.removed {
+                outln!("remove: node={}", id);
+            }
+            for c in &diff.changed {
+                outln!(
+                    "change: node={} field={} before={} after={}",
+                    c.id, c.field, c.before, c.after
+                );
+            }
+            outln!("diff_hash: {}", diff.diff_hash);
+            0
+        }
+        "rollback" => {
+            let pos = positionals(rest, &["--out"]);
+            if pos.len() < 2 {
+                errln!("error: rollback requires <from> <to> --out <ops.json>");
+                return 2;
+            }
+            let out = match flag_value(rest, "--out") {
+                Some(o) => o,
+                None => {
+                    errln!("error: rollback requires --out <ops.json>");
+                    return 2;
+                }
+            };
+            let from = match load_inventory(&pos[0]) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            let to = match load_inventory(&pos[1]) {
+                Ok(i) => i,
+                Err(e) => {
+                    errln!("error: {}", e);
+                    return 1;
+                }
+            };
+            for inv in [&from, &to] {
+                let errors = inv.validate();
+                if !errors.is_empty() {
+                    for e in &errors {
+                        errln!("ERROR: {}", e);
+                    }
+                    return 1;
+                }
+            }
+            let ops = Inventory::rollback_ops(&from, &to);
+            let restored = match to.reconfigure(&ops) {
+                Ok(r) => r,
+                Err(e) => {
+                    errln!("error: rollback manifest failed self-check: {}", e);
+                    return 1;
+                }
+            };
+            if restored.attestation() != from.attestation() {
+                errln!("error: rollback manifest does not reproduce the target inventory (hint: report this as a bug with both manifests)");
+                return 1;
+            }
+            let doc = Value::obj(vec![(
+                "ops",
+                Value::Arr(ops.iter().map(|o| o.to_json()).collect()),
+            )]);
+            if let Err(e) = fs::write(&out, format!("{}\n", json::stringify(&doc))) {
+                errln!("error: write {}: {}", out, e);
+                return 1;
+            }
+            outln!("ROUTER ROLLBACK MANIFEST");
+            outln!("from_attestation: {}", from.attestation());
+            outln!("to_attestation: {}", to.attestation());
+            outln!("ops: {}", ops.len());
+            outln!("verified: true (ops re-applied to <to> reproduce <from>)");
+            outln!("out: {}", out);
+            0
         }
         "reconfigure" => {
             let pos = positionals(rest, &["--out"]);
@@ -1666,6 +1793,90 @@ mod tests {
         );
         assert_eq!(
             run_cli(&["trace".to_string(), "bogus".to_string(), f]),
+            2
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_diff_and_rollback_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-diff-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let ops = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/reconfigure-ops.json");
+        let changed = dir.join("changed.json");
+        let c = changed.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--out".to_string(),
+                c.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "diff".to_string(),
+                inv.to_string(),
+                c.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "diff".to_string(),
+                inv.to_string(),
+                c.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        let rb = dir.join("rollback.json");
+        let r = rb.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "rollback".to_string(),
+                inv.to_string(),
+                c.clone(),
+                "--out".to_string(),
+                r.clone(),
+            ]),
+            0
+        );
+        let restored = dir.join("restored.json");
+        let rs = restored.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                c.clone(),
+                r.clone(),
+                "--out".to_string(),
+                rs.clone(),
+            ]),
+            0
+        );
+        let a = load_inventory(inv).unwrap();
+        let b = load_inventory(&rs).unwrap();
+        assert_eq!(a.attestation(), b.attestation());
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "rollback".to_string(),
+                inv.to_string(),
+                c.clone(),
+            ]),
+            2
+        );
+        assert_eq!(
+            run_cli(&["router".to_string(), "diff".to_string(), inv.to_string()]),
             2
         );
         let _ = fs::remove_dir_all(&dir);
