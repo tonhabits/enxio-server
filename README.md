@@ -224,6 +224,9 @@ target/debug/enxio audit --state-dir /tmp/enxio-state --json
 
 # Vault handle inventory (lists vault:<name> refs only, never secret values)
 target/debug/enxio vault refs examples/router-inventory.json --json
+# Create an empty 0600 vault file and verify manifests' handles exist in it
+target/debug/enxio vault init /tmp/enxio-vault.json
+target/debug/enxio vault check /tmp/enxio-vault.json examples/router-inventory.json --json
 target/debug/enxio-app --once --state-dir /tmp/enxio-state
 target/debug/enxio-app --state-dir /tmp/enxio-state   # native desktop GUI (needs display)
 ```

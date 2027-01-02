@@ -108,6 +108,18 @@ grep -q "^ref: vault:sg-1 uses=1" "$TMP/vault-refs.txt"
 grep -q "^reality: REFERENCE CHECK" "$TMP/vault-refs.txt"
 ./enxio vault refs examples/router-inventory.json --json | grep -q '"refs_hash"'
 ./enxio vault refs --help | grep -q "^usage: enxio vault refs"
+./enxio vault init "$TMP/vault.json" | grep -q "^VAULT INITIALIZED"
+cat > "$TMP/vault.json" <<'JSON'
+{"secrets":{"eu-1":"s3cr3t-a","sg-1":"s3cr3t-b"},"version":1}
+JSON
+chmod 600 "$TMP/vault.json"
+./enxio vault check "$TMP/vault.json" examples/router-inventory.json | tee "$TMP/vault-check.txt" | grep -q "^check_hash: "
+grep -q "^present: 2" "$TMP/vault-check.txt"
+grep -q "^missing: 0" "$TMP/vault-check.txt"
+if grep -q "s3cr3t" "$TMP/vault-check.txt"; then
+  echo "vault check leaked a secret value" >&2; exit 1
+fi
+./enxio vault check "$TMP/vault.json" examples/router-inventory.json --json | grep -q '"check_hash"'
 
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
