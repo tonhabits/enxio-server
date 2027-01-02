@@ -252,6 +252,28 @@ grep -q "check evil.example.com: DENY" "$TMP/capsule-deny.txt"
 grep -q "check-port 443: ALLOW" "$TMP/capsule-port-allow.txt"
 "$ENXIO" capsule plan examples/capsule.json --check-port 80 > "$TMP/capsule-port-deny.txt"
 grep -q "check-port 80: DENY" "$TMP/capsule-port-deny.txt"
+echo "== capsule plan --json (v0.26.0) =="
+"$ENXIO" capsule plan examples/capsule.json --json > "$TMP/capsule-plan1.json"
+"$ENXIO" capsule plan examples/capsule.json --json > "$TMP/capsule-plan2.json"
+diff -u "$TMP/capsule-plan1.json" "$TMP/capsule-plan2.json"
+grep -q '"network_default":"deny"' "$TMP/capsule-plan1.json"
+grep -q '"claim_class":"SIMULATION"' "$TMP/capsule-plan1.json"
+grep -q '"fingerprint":"051fadd599e12b4a"' "$TMP/capsule-plan1.json"
+grep -q '"isolation":"directory+policy' "$TMP/capsule-plan1.json"
+grep -q '"policy_hash"' "$TMP/capsule-plan1.json"
+"$ENXIO" capsule plan examples/capsule.json --check api.example.com --check evil.example.com --check-port 443 --check-port 80 --json > "$TMP/capsule-plan-checks.json"
+grep -q '"allowed":true,"target":"host:api.example.com"' "$TMP/capsule-plan-checks.json"
+grep -q '"allowed":false,"target":"host:evil.example.com"' "$TMP/capsule-plan-checks.json"
+grep -q '"allowed":true,"target":"port:443"' "$TMP/capsule-plan-checks.json"
+grep -q '"allowed":false,"target":"port:80"' "$TMP/capsule-plan-checks.json"
+if diff -q "$TMP/capsule-plan1.json" "$TMP/capsule-plan-checks.json" >/dev/null; then
+  echo "capsule plan with checks must hash differently" >&2; exit 1
+fi
+"$ENXIO" capsule plan examples/capsule.json --check api.example.com > "$TMP/capsule-plan-human.txt"
+grep -q '^policy_hash: ' "$TMP/capsule-plan-human.txt"
+if "$ENXIO" capsule plan examples/capsule.json --check-port 0 >/dev/null 2>&1; then
+  echo "capsule plan --check-port 0 must fail" >&2; exit 1
+fi
 "$ENXIO" capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 "$ENXIO" trace verify "$AUDIT"

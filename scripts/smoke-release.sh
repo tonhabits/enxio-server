@@ -68,6 +68,9 @@ grep -q "^reality: SIMULATION" "$TMP/router-sim.txt"
 ./enxio router reconfigure "$TMP/reconf.json" "$TMP/rollback.json" --out "$TMP/restored.json" >/dev/null
 ./enxio router verify "$TMP/restored.json" | grep -q "ROUTER OK"
 ./enxio capsule plan examples/capsule.json --check api.example.com | grep -q "ALLOW"
+./enxio capsule plan examples/capsule.json --check api.example.com --check-port 443 --json | tee "$TMP/capsule-plan.json" | grep -q '"policy_hash"'
+grep -q '"network_default":"deny"' "$TMP/capsule-plan.json"
+grep -q '"allowed":true,"target":"host:api.example.com"' "$TMP/capsule-plan.json"
 ./enxio capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 ./enxio trace verify "$AUDIT"

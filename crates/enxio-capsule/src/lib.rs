@@ -251,6 +251,51 @@ pub fn materialize(spec: &CapsuleSpec, root: &Path) -> Result<CapsuleInstance, S
     })
 }
 
+/// Canonical descriptive policy plan for a capsule spec: allowlist, egress ports,
+/// limits, isolation class, default-deny network policy, optional checks, and a
+/// `policy_hash` (SHA-256 of the canonical body). Nothing is executed.
+pub fn plan_json(spec: &CapsuleSpec, checks: &[(String, bool)]) -> Value {
+    let check_items: Vec<Value> = checks
+        .iter()
+        .map(|(target, allowed)| {
+            Value::obj(vec![
+                ("allowed", Value::Bool(*allowed)),
+                ("target", Value::Str(target.clone())),
+            ])
+        })
+        .collect();
+    let body = Value::obj(vec![
+        (
+            "allowlist",
+            Value::Arr(spec.allowlist.iter().map(|h| Value::Str(h.clone())).collect()),
+        ),
+        ("checks", Value::Arr(check_items)),
+        ("claim_class", Value::Str("SIMULATION".to_string())),
+        ("cpu_quota_permille", Value::Int(spec.cpu_quota_permille as i64)),
+        (
+            "egress_ports",
+            Value::Arr(spec.egress_ports.iter().map(|p| Value::Int(*p as i64)).collect()),
+        ),
+        ("fingerprint", Value::Str(spec.fingerprint())),
+        ("id", Value::Str(spec.id.clone())),
+        ("isolation", Value::Str(ISOLATION_CLASS.to_string())),
+        ("max_disk_mb", Value::Int(spec.max_disk_mb as i64)),
+        ("max_memory_mb", Value::Int(spec.max_memory_mb as i64)),
+        ("network_default", Value::Str("deny".to_string())),
+        (
+            "reality",
+            Value::Str("SIMULATION (descriptive policy plan; nothing runs)".to_string()),
+        ),
+    ]);
+    let policy_hash = sha256_hex(json::stringify(&body).as_bytes());
+    let mut pairs = match body {
+        Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+        _ => Vec::new(),
+    };
+    pairs.push(("policy_hash".to_string(), Value::Str(policy_hash)));
+    Value::Obj(pairs.into_iter().collect())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapsuleVerification {
     pub spec_id: String,
@@ -416,6 +461,40 @@ mod tests {
             max_disk_mb: 1024,
             cpu_quota_permille: 250,
         }
+    }
+
+    #[test]
+    fn plan_json_is_deterministic() {
+        let spec = sample();
+        let checks = vec![
+            ("host:api.example.com".to_string(), spec.network_allowed("api.example.com")),
+            ("host:evil.example.com".to_string(), spec.network_allowed("evil.example.com")),
+            ("port:443".to_string(), spec.port_allowed(443)),
+            ("port:80".to_string(), spec.port_allowed(80)),
+        ];
+        let a = plan_json(&spec, &checks);
+        let b = plan_json(&spec, &checks);
+        assert_eq!(a, b);
+        let hash = a.get("policy_hash").and_then(|x| x.as_str()).unwrap();
+        assert_eq!(hash.len(), 64);
+        assert_eq!(a.get("fingerprint").and_then(|x| x.as_str()), Some(spec.fingerprint().as_str()));
+        assert_eq!(a.get("network_default").and_then(|x| x.as_str()), Some("deny"));
+        assert_eq!(a.get("claim_class").and_then(|x| x.as_str()), Some("SIMULATION"));
+        let items = a.get("checks").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(items.len(), 4);
+        assert_eq!(items[0].get("allowed").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(items[1].get("allowed").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(items[2].get("allowed").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(items[3].get("allowed").and_then(|x| x.as_bool()), Some(false));
+        let c = plan_json(&spec, &[]);
+        assert_ne!(
+            hash,
+            c.get("policy_hash").and_then(|x| x.as_str()).unwrap()
+        );
+        let mut other = sample();
+        other.allowlist.push("extra.example.com".to_string());
+        let d = plan_json(&other, &checks);
+        assert_ne!(hash, d.get("policy_hash").and_then(|x| x.as_str()).unwrap());
     }
 
     #[test]
