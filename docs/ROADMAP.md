@@ -81,7 +81,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.25.0] README CLI screenshot refreshed from the v0.24.0 archive (vault init/check, capsule verify, doctor).
 - [DONE v0.26.0] `enxio capsule plan --json` canonical policy plan + `policy_hash` — Q38.
 - [DONE v0.27.0] `spec validate` fleet-manifest support + `--json`; clearer single-spec hints for `show`/`plan` — Q39.
-- [NEXT] Capsule execution hardening / further primary features.
+- [DONE v0.28.0] `enxio capsule run` — execute in capsule `work/` with scrubbed env + hash-chained `exec-start`/`exec-exit` audit records — Q40.
+- [NEXT] Kernel namespace/cgroup enforcement for capsule run (opt-in, honest capability matrix); further primary features.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

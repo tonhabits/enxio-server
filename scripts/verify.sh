@@ -332,6 +332,59 @@ if "$ENXIO" capsule verify "$TMP/no-such-capsule" >/dev/null 2>&1; then
   echo "capsule verify on missing dir must fail" >&2; exit 1
 fi
 
+echo "== capsule run (v0.28.0) =="
+export ENXIO_SECRET_SENTINEL=do-not-pass
+"$ENXIO" capsule run "$CAPDIR" -- sh -c 'echo ok > run-marker.txt; env > run-env.txt' > "$TMP/capsule-run.txt"
+grep -q '^CAPSULE RUN' "$TMP/capsule-run.txt"
+grep -q '^id: router-sandbox' "$TMP/capsule-run.txt"
+grep -q '^env: scrubbed' "$TMP/capsule-run.txt"
+grep -q '^isolation: directory+policy' "$TMP/capsule-run.txt"
+grep -q '^network_isolation: none' "$TMP/capsule-run.txt"
+grep -q '^exit_code: 0' "$TMP/capsule-run.txt"
+grep -q '^audit: OK records=3 head=' "$TMP/capsule-run.txt"
+grep -q '^reality: LOCAL EXECUTION' "$TMP/capsule-run.txt"
+test -f "$CAPDIR/work/run-marker.txt"
+grep -q 'ENXIO_CAPSULE=router-sandbox' "$CAPDIR/work/run-env.txt"
+grep -q 'ENXIO_CAPSULE_FINGERPRINT=' "$CAPDIR/work/run-env.txt"
+if grep -q 'ENXIO_SECRET_SENTINEL' "$CAPDIR/work/run-env.txt"; then
+  echo "capsule run must scrub inherited env" >&2; exit 1
+fi
+unset ENXIO_SECRET_SENTINEL
+"$ENXIO" capsule verify "$CAPDIR" > "$TMP/capsule-verify-after-run.txt"
+grep -q '^audit: OK records=3 head=' "$TMP/capsule-verify-after-run.txt"
+"$ENXIO" trace verify "$CAPDIR/audit.trace" > "$TMP/capsule-run-trace.txt"
+grep -q '^records: 3' "$TMP/capsule-run-trace.txt"
+set +e
+"$ENXIO" capsule run "$CAPDIR" -- sh -c 'exit 3' > "$TMP/capsule-run-exit3.txt" 2>&1
+RC=$?
+set -e
+if [ "$RC" -ne 3 ]; then
+  echo "capsule run must pass through child exit code 3 (got $RC)" >&2; exit 1
+fi
+grep -q '^exit_code: 3' "$TMP/capsule-run-exit3.txt"
+grep -q '^audit: OK records=5 head=' "$TMP/capsule-run-exit3.txt"
+set +e
+"$ENXIO" capsule run "$CAPDIR" >/dev/null 2>&1
+RC=$?
+set -e
+if [ "$RC" -ne 2 ]; then
+  echo "capsule run without -- must exit 2 (got $RC)" >&2; exit 1
+fi
+if "$ENXIO" capsule run "$CAPDIR" -- >/dev/null 2>&1; then
+  echo "capsule run without a command must fail" >&2; exit 1
+fi
+if "$ENXIO" capsule run -- sh -c true >/dev/null 2>&1; then
+  echo "capsule run without a capsule dir must fail" >&2; exit 1
+fi
+if "$ENXIO" capsule run "$TMP/no-such-capsule" -- sh -c true >/dev/null 2>&1; then
+  echo "capsule run on missing dir must fail" >&2; exit 1
+fi
+cp -r "$CAPDIR" "$TMP/capsule-tampered-run"
+sed -i 's/"exec-exit"/"tampered"/' "$TMP/capsule-tampered-run/audit.trace"
+if "$ENXIO" capsule run "$TMP/capsule-tampered-run" -- sh -c true >/dev/null 2>&1; then
+  echo "capsule run on tampered capsule must fail" >&2; exit 1
+fi
+
 echo "== audit report (v0.12.0) =="
 "$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json | tee "$TMP/audit.txt"
 grep -q '^AUDIT REPORT' "$TMP/audit.txt"

@@ -3,6 +3,22 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.28.0] - 2027-01-02
+
+### Added
+
+- `enxio capsule run <capsule-dir> -- <command> [args...]`: execute a command inside a
+  materialized capsule's `work/` directory with a scrubbed environment (inherited `PATH`,
+  `HOME`/`TMPDIR`/`TEMP`/`TMP` pointed at `work/`, plus `ENXIO_CAPSULE` and
+  `ENXIO_CAPSULE_FINGERPRINT`; other inherited variables are dropped) and hash-chained audit
+  records (`exec-start`, `exec-exit` with the child exit code). The capsule is verified
+  first (tampered policy or audit trace → rc=1, nothing runs); the child exit code is passed
+  through; missing `--` or missing command → rc=2. Output labels isolation honestly
+  (`directory+policy`, `network_isolation: none` — default-deny stays declarative policy
+  only — and `reality: LOCAL EXECUTION`). `capsule verify` still passes afterwards with the
+  grown audit chain. Covered by unit + CLI tests, `scripts/verify.sh` (env scrub sentinel,
+  exit-code passthrough, tamper negative) and archive smoke.
+
 ## [0.27.0] - 2027-01-02
 
 ### Fixed

@@ -39,6 +39,15 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
   and must be implemented and verified before it is claimed.
 - v0.1.0 does **not** open network connections. Router connection plans are descriptive
   (`executed: false`). Live connectors will require explicit operator registration.
+- `enxio capsule run <capsule-dir> -- <command> [args...]` (v0.28.0) executes a local
+  process with cwd = capsule `work/` and a scrubbed environment (inherited `PATH`,
+  `HOME`/`TMPDIR`/`TEMP`/`TMP` = `work/`, `ENXIO_CAPSULE`, `ENXIO_CAPSULE_FINGERPRINT`;
+  Windows also keeps `SystemRoot`/`ComSpec`/`PATHEXT`/`WINDIR`), after verifying capsule
+  integrity and appending `exec-start`/`exec-exit` records to the hash-chained audit trace.
+  It does **not** create kernel namespaces, cgroups, or network isolation: the default-deny
+  policy is declarative and every run prints `network_isolation: none` and
+  `reality: LOCAL EXECUTION`. Command arguments are never written to the audit payload
+  (only the program basename, spec id, and fingerprint).
 - The native GUI (`enxio-app`) uses `unsafe` only for OS FFI calls (X11 on Linux, Win32/GDI
   on Windows) with no network access; it never executes external commands.
 - `enxio-launcher launch <app|cli|daemon>` spawns the selected binary directly from
