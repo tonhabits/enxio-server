@@ -1,7 +1,8 @@
 //! Native Win32 desktop window for enxio-app (zero external crates, GDI + User32).
 
 use super::{
-    cycle_font_scale, log_line, next_page, next_theme, page_lines, save_prefs, GuiOptions, UiPrefs,
+    cycle_font_scale, log_line, next_page, next_theme, page_for_key, page_lines, save_prefs,
+    GuiOptions, UiPrefs,
 };
 use crate::icon_rgba::ICON_DIB;
 use enxio_core::VERSION;
@@ -313,6 +314,13 @@ unsafe fn apply_key(hwnd: HWND, vk: usize) {
                 refresh_lines(&mut st);
                 changed = true;
             }
+            0x4F | 0x46 | 0x48 => {
+                if let Some(target) = page_for_key(vk as u8 as char) {
+                    st.page = target.to_string();
+                    refresh_lines(&mut st);
+                    changed = true;
+                }
+            }
             _ => {}
         }
     }
@@ -428,7 +436,7 @@ unsafe fn paint(hwnd: HWND, hdc: HDC) {
     };
     FillRect(hdc, &rule, br_bar);
     draw(
-        "[Tab] View   [T] Theme   [+/-] Text   [R] Refresh   [Q] Quit",
+        "[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit",
         28,
         h - 40,
         st.f_small,

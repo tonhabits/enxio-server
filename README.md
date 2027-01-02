@@ -48,7 +48,8 @@ window behind it:
   and icons for your user with `scripts/install-desktop.sh` (creates
   `~/.local/share/applications/enxio-app.desktop` + hicolor icons + `~/.local/bin` binaries).
   Errors are logged to `~/.enxio/logs/enxio-app.log` and printed to stderr.
-- **Keys:** `Tab` switch view (overview / fleet / help), `T` toggle dark/light theme, `+` / `-`
+- **Keys:** `Tab` switch view (overview / fleet / help) or jump directly with `O` / `F` / `H`,
+  `T` toggle dark/light theme, `+` / `-`
   change text size (small/normal/large), `R` refresh, `Q` / `Esc` quit. Theme and text size
   are saved to `~/.enxio/ui.json`. The dashboard auto-refreshes every 2 s and shows daemon
   heartbeat, audit trace status, and both vision summaries; the **fleet view** reads

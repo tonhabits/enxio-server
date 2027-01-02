@@ -32,6 +32,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q22 | Exodus Router: plan diff terbaca (before→after + hash) dan rollback manifest deterministik | DONE | v0.8.1: `enxio router diff <from> <to> [--json]` (added/removed/changed per field + `diff_hash`) + `enxio router rollback <from> <to> --out <ops.json>` (ops revert, self-check re-apply = attestation `<from>`, `verified: true`); tes unit + CLI + verify.sh + smoke arsip (diff → rollback → reconfigure → verify) |
 | Q23 | Exodus Router: preview mutasi tanpa menulis (dry-run) + alur provenance ke proof trace | DONE | v0.8.3: `enxio router reconfigure --dry-run` (diff + attestation hasil + `diff_hash`, `wrote: false`, tidak pernah menulis file; `--out` opsional/diabaikan) + alur `trace append --kind reconfigure --payload <diff_hash>` → `trace export --json`; tes CLI + verify.sh + smoke arsip |
 | Q24 | `enxio-app` dashboard lebih kaya: view fleet (spec, quota, port, node, attestation) | DONE | v0.8.4: view ketiga `fleet` (`Tab` overview→fleet→help), baca `spec.json` + `inventory.json` state dir, tampilkan kapasitas/kuota cap 100 TB/port/spec_hash/fleet_hash/jumlah node per status/attestation/daftar node + label `SIMULATION`; `--page fleet` untuk GUI & `--once`; tes unit + verify.sh + smoke arsip (`--once --page fleet`, `--gui --page fleet` di Xvfb) |
+| Q25 | Navigasi keyboard langsung di GUI (lompat ke view tertentu tanpa siklus) | DONE | v0.9.0: `O` overview, `F` fleet, `H` help di X11 + Win32 (selain `Tab`), helper `page_for_key` + tes unit, help view & footer menyebut shortcut, APP_USAGE/README diperbarui |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -82,7 +83,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.8.3 | Q23: `router reconfigure --dry-run` + alur provenance trace | tes CLI + verify.sh + smoke arsip |
 | v0.8.4 | Q24: `enxio-app` fleet view (`--page fleet`, Tab overview→fleet→help) | tes unit + verify.sh + smoke arsip |
 | v0.8.5 | Screenshot fleet view di README (`docs/assets/screenshot-gui-fleet.png`, capture X11 v0.8.4) | capture nyata + smoke arsip |
-| v0.9.x (rencana) | Penyempurnaan pengalaman desktop (navigasi keyboard, status bar) | tes + capture |
+| v0.9.0 | Q25: shortcut keyboard langsung `O`/`F`/`H` di GUI + footer/help | tes unit + smoke GUI |
+| v0.9.x (rencana) | Status bar/footer dinamis, refresh screenshot CLI, fitur lanjutan | tes + capture |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
