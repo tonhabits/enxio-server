@@ -150,6 +150,24 @@ if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigu
 fi
 [ ! -f "$TMP/should-not-exist.json" ] || { echo "invalid trace must abort before writing" >&2; exit 1; }
 
+echo "== provenance: --trace on merge/split (v0.11.1) =="
+"$ENXIO" router merge examples/router-inventory.json examples/router-inventory-extra.json --out "$TMP/ms-merged.json" --trace "$TMP/ms.trace" | tee "$TMP/ms-merge.txt"
+grep -q '^trace: .* seq=1 head=' "$TMP/ms-merge.txt"
+grep -q '^diff_hash: ' "$TMP/ms-merge.txt"
+"$ENXIO" router split "$TMP/ms-merged.json" --tag pool-b --out-dir "$TMP/ms-split" --trace "$TMP/ms.trace" | tee "$TMP/ms-split.txt"
+grep -q '^trace: .* seq=2 head=' "$TMP/ms-split.txt"
+"$ENXIO" trace verify "$TMP/ms.trace" | tee "$TMP/ms-verify.txt"
+grep -q '^records: 2' "$TMP/ms-verify.txt"
+"$ENXIO" trace export "$TMP/ms.trace" --json > "$TMP/ms-export.json"
+grep -q '"kind":"merge"' "$TMP/ms-export.json"
+grep -q '"kind":"split"' "$TMP/ms-export.json"
+cp "$TMP/ms.trace" "$TMP/ms-bad.trace"
+sed -i 's/"kind":"merge"/"kind":"tampered"/' "$TMP/ms-bad.trace"
+if "$ENXIO" router merge examples/router-inventory.json examples/router-inventory-extra.json --out "$TMP/ms-should-not-exist.json" --trace "$TMP/ms-bad.trace" >/dev/null 2>&1; then
+  echo "merge with tampered trace must fail" >&2; exit 1
+fi
+[ ! -f "$TMP/ms-should-not-exist.json" ] || { echo "invalid trace must abort merge before writing" >&2; exit 1; }
+
 echo "== provenance: reconfigure -> trace append -> trace export =="
 "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run > "$TMP/prov-dry.txt"
 PROV_DIFF="$(grep '^diff_hash: ' "$TMP/prov-dry.txt" | cut -d' ' -f2)"

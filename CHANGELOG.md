@@ -3,6 +3,25 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.11.1] - 2027-01-02
+
+### Added
+
+- `--trace <file>` provenance extended to `enxio router merge <a> <b> --out <file>` (record
+  kind `merge`, payload = diff_hash from the first inventory to the merged result) and
+  `enxio router split <manifest> --tag <tag> --out-dir <dir>` (record kind `split`,
+  payload = diff_hash from the inventory to the selected subset). Both verify an existing
+  trace before writing anything, append atomically, and print `diff_hash` +
+  `trace: <path> seq=<n> head=<hash>`; `--trace` without a value is rc=2.
+- CLI test `router_merge_split_trace_cli` (seq 1/2, kinds, verify OK, tampered trace aborts
+  merge before output, missing trace value rc=2); `verify.sh` and `smoke-release.sh` cover
+  the merge/split provenance flow from the release archive.
+
+### Changed
+
+- ROUTER_HELP and root USAGE list `--trace` for merge/split; workspace version bumped to
+  0.11.1; QUALITY Q27 evidence extended, ROADMAP updated.
+
 ## [0.11.0] - 2027-01-02
 
 ### Added
