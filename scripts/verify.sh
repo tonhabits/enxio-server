@@ -110,6 +110,20 @@ fi
 grep -q "port conflict" "$TMP/bad-spec-out.txt"
 grep -q "label key" "$TMP/bad-spec-out.txt"
 grep -q "(hint:" "$TMP/bad-spec-out.txt"
+cat > "$TMP/dup-fleet.json" <<'JSON'
+{"name":"dup","specs":[
+ {"name":"edge-sg","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":5},"os":"linux","ports":[]},
+ {"name":"edge-sg","capacity":{"disk_gb":20,"ram_gb":2,"vram_gb":0,"nvme_gb":10},"os":"windows","ports":[]}
+]}
+JSON
+if "$ENXIO" spec validate "$TMP/dup-fleet.json" > "$TMP/dup-fleet-out.txt" 2>&1; then
+  echo "fleet manifest with duplicate spec names must be rejected" >&2; exit 1
+fi
+grep -q "duplicate spec name" "$TMP/dup-fleet-out.txt"
+grep -q "(hint: give each spec a unique name)" "$TMP/dup-fleet-out.txt"
+if "$ENXIO" spec quota "$TMP/dup-fleet.json" >/dev/null 2>&1; then
+  echo "spec quota on duplicate-name fleet must fail" >&2; exit 1
+fi
 
 echo "== per-subcommand help (Q18) =="
 for cmd in spec capsule router trace daemon vm bench audit vault; do

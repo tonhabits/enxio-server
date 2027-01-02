@@ -48,6 +48,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q38 | Rencana kebijakan capsule kanonik JSON dengan `policy_hash` (`capsule plan --json`) | DONE | v0.26.0: `enxio capsule plan <file> [--check <host>] [--check-port <port>] [--json]` — allowlist, egress ports, limits, isolation, `network_default=deny`, `claim_class=SIMULATION`, `fingerprint`, `checks` (`allowed`/`target`), `policy_hash` SHA-256 body kanonik (termasuk checks); output human menambah `policy_hash:`; tes unit capsule `plan_json_is_deterministic` + CLI `capsule_plan_json_cli` + verify.sh + smoke arsip |
 | Q39 | Validasi fleet manifest sesuai dokumentasi (`spec validate` untuk `specs[]`) + hint jelas untuk subcommand single-spec | DONE | v0.27.0: `enxio spec validate <file>` menerima spec tunggal atau fleet manifest (`specs[]`) — validasi tiap spec, output `SPEC OK`/`specs: N`/`spec: <name> os=.. spec_hash=..`, `--json` `{claim_class,spec_count,specs[],valid}`; `spec show`/`spec plan` pada fleet manifest → rc=1 dengan hint actionable; tes CLI `spec_validate_fleet_cli` + verify.sh + smoke arsip |
 | Q40 | Eksekusi perintah di dalam capsule dengan env bersih + audit exec (`capsule run`) | DONE | v0.28.0: `enxio capsule run <capsule-dir> -- <command> [args...]` — verifikasi capsule dulu (tamper → rc=1 tanpa eksekusi), cwd=`work/`, env di-scrub (hanya `PATH` warisan + `HOME`/`TMPDIR`/`TEMP`/`TMP`=`work/` + `ENXIO_CAPSULE`/`ENXIO_CAPSULE_FINGERPRINT`; Windows tetap `SystemRoot`/`ComSpec`/`PATHEXT`/`WINDIR`), catat `exec-start`/`exec-exit` ke audit chain, exit code anak diteruskan, output jujur `network_isolation: none` + `reality: LOCAL EXECUTION`; tes unit capsule + CLI `capsule_run_cli` + verify.sh (sentinel env, exit 3, tamper) + smoke arsip |
+| Q41 | Validasi identitas unik armada: nama spec duplikat di fleet manifest ditolak | DONE | v0.29.0: `parse_specs` menolak nama spec duplikat dengan error `fleet manifest has duplicate spec name "x" (hint: give each spec a unique name)` sehingga `spec validate`, `spec quota`, dan `audit` tidak lagi menghitung ganda secara diam-diam (node id duplikat sudah ditolak di router); tes core `parse_specs_single_and_fleet` + verify.sh (validate & quota negatif) |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -127,6 +128,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.26.0 | Q38: `enxio capsule plan --json` (policy kanonik + `policy_hash`) | tes unit + CLI + verify.sh + smoke arsip |
 | v0.27.0 | Q39: `spec validate` fleet manifest + `--json`, hint jelas untuk `show`/`plan` pada fleet | tes CLI + verify.sh + smoke arsip |
 | v0.28.0 | Q40: `enxio capsule run` — eksekusi di work dir capsule dengan env bersih + audit exec-start/exec-exit | tes unit + CLI + verify.sh + smoke arsip |
+| v0.29.0 | Q41: tolak nama spec duplikat di fleet manifest (validasi identitas unik) | tes core + verify.sh |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 

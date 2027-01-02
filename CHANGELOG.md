@@ -3,6 +3,15 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.29.0] - 2027-01-02
+
+### Fixed
+
+- Fleet manifests (`{"specs":[...]}`) now reject duplicate spec names with an actionable
+  error (`fleet manifest has duplicate spec name "x" (hint: give each spec a unique name)`)
+  instead of silently double-counting the fleet in `spec validate`, `spec quota`, and
+  `audit`. Duplicate node ids were already rejected for router inventories.
+
 ## [0.28.0] - 2027-01-02
 
 ### Added

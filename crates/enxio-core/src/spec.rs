@@ -604,8 +604,17 @@ pub fn parse_specs(v: &Value) -> Result<Vec<VpsSpec>, String> {
             return Err("fleet manifest has an empty specs array (hint: add at least one spec object)".to_string());
         }
         let mut specs = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
         for item in arr {
-            specs.push(VpsSpec::from_json(item)?);
+            let spec = VpsSpec::from_json(item)?;
+            if seen.contains(&spec.name) {
+                return Err(format!(
+                    "fleet manifest has duplicate spec name {:?} (hint: give each spec a unique name)",
+                    spec.name
+                ));
+            }
+            seen.push(spec.name.clone());
+            specs.push(spec);
         }
         Ok(specs)
     } else if v.get("specs").is_some() {
@@ -1102,5 +1111,13 @@ mod tests {
         assert_eq!(fleet_quota(&fleet).raw.disk_gb, 30);
         assert!(parse_specs(&json::parse(r#"{"name":"f","specs":[]}"#).unwrap()).is_err());
         assert!(parse_specs(&json::parse(r#"{"name":"f","specs":{}}"#).unwrap()).is_err());
+
+        let dup_json = r#"{"name":"f","specs":[
+            {"name":"n1","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":5},"os":"linux","ports":[]},
+            {"name":"n1","capacity":{"disk_gb":20,"ram_gb":2,"vram_gb":0,"nvme_gb":10},"os":"windows","ports":[]}
+        ]}"#;
+        let err = parse_specs(&json::parse(dup_json).unwrap()).unwrap_err();
+        assert!(err.contains("duplicate spec name"));
+        assert!(err.contains("(hint: give each spec a unique name)"));
     }
 }
