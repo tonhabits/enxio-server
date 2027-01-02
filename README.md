@@ -157,6 +157,7 @@ target/debug/enxio router attest examples/router-inventory.json --out /tmp/att.j
 target/debug/enxio router check-attestation examples/router-inventory.json /tmp/att.json
 target/debug/enxio router diff examples/router-inventory.json examples/router-inventory-extra.json
 target/debug/enxio router rollback examples/router-inventory.json examples/router-inventory-extra.json --out /tmp/rollback.json
+target/debug/enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run
 
 # Capsule (isolated virtual env)
 target/debug/enxio capsule plan examples/capsule.json --check api.example.com
@@ -169,6 +170,8 @@ target/debug/enxio bench --count 120 --json
 target/debug/enxio trace export /tmp/enxio-state/daemon.trace --json
 target/debug/enxio trace append /tmp/review.trace --kind review --payload 'pr=1'
 target/debug/enxio trace verify /tmp/review.trace
+# Provenance: record a plan change's diff_hash in the trace for PR review
+target/debug/enxio trace append /tmp/review.trace --kind reconfigure --payload "$(target/debug/enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run | awk '/^diff_hash: /{print $2}')"
 
 # Daemon + dashboard
 target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 0

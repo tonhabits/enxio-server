@@ -50,7 +50,7 @@ USAGE:
   enxio router plan <manifest>
   enxio router merge <a> <b> --out <file>
   enxio router split <manifest> --tag <tag> --out-dir <dir>
-  enxio router reconfigure <manifest> <ops.json> --out <file>
+  enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run]
   enxio router attest <manifest> [--out <file>] [--nonce <text>]
   enxio router check-attestation <manifest> <record.json>
   enxio router diff <from> <to> [--json]
@@ -108,8 +108,9 @@ usage: enxio router <subcommand> [args]
   merge <a> <b> --out <file>   merge two inventories (duplicate ids must agree)
   split <manifest> --tag <tag> --out-dir <dir>
                                split nodes by tag into in/out inventories
-  reconfigure <manifest> <ops.json> --out <file>
-                               apply add/remove/retag operations deterministically
+  reconfigure <manifest> <ops.json> [--out <file>] [--dry-run]
+                               apply add/remove/retag operations deterministically;
+                               --dry-run prints the diff + result attestation without writing
   attest <manifest> [--out <file>] [--nonce <text>]
                                build an offline attestation/challenge record (manifest
                                hash + opt-in counts; no network probe performed)
@@ -952,13 +953,12 @@ fn cmd_router(args: &[String]) -> i32 {
                 errln!("error: reconfigure requires <manifest> <ops.json>");
                 return 2;
             }
-            let out = match flag_value(rest, "--out") {
-                Some(o) => o,
-                None => {
-                    errln!("error: reconfigure requires --out <file>");
-                    return 2;
-                }
-            };
+            let dry_run = rest.iter().any(|a| a == "--dry-run");
+            let out = flag_value(rest, "--out");
+            if out.is_none() && !dry_run {
+                errln!("error: reconfigure requires --out <file> (or --dry-run to preview)");
+                return 2;
+            }
             let inv = match load_inventory(&pos[0]) {
                 Ok(i) => i,
                 Err(e) => {
@@ -988,20 +988,48 @@ fn cmd_router(args: &[String]) -> i32 {
                 }
             };
             match inv.reconfigure(&ops) {
-                Ok(changed) => match fs::write(&out, format!("{}\n", changed.canonical_json())) {
-                    Ok(_) => {
-                        outln!("ROUTER RECONFIGURED");
+                Ok(changed) => {
+                    if dry_run {
+                        let diff = inv.diff(&changed);
+                        outln!("ROUTER RECONFIGURE (dry-run)");
                         outln!("ops: {}", ops.len());
-                        outln!("nodes: {}", changed.nodes.len());
-                        outln!("attestation: {}", changed.attestation());
-                        outln!("out: {}", out);
-                        0
+                        outln!("from_attestation: {}", diff.from_attestation);
+                        outln!("to_attestation: {}", diff.to_attestation);
+                        outln!("added: {}", diff.added.len());
+                        outln!("removed: {}", diff.removed.len());
+                        outln!("changed: {}", diff.changed.len());
+                        for id in &diff.added {
+                            outln!("add: node={}", id);
+                        }
+                        for id in &diff.removed {
+                            outln!("remove: node={}", id);
+                        }
+                        for c in &diff.changed {
+                            outln!(
+                                "change: node={} field={} before={} after={}",
+                                c.id, c.field, c.before, c.after
+                            );
+                        }
+                        outln!("diff_hash: {}", diff.diff_hash);
+                        outln!("wrote: false");
+                        return 0;
                     }
-                    Err(e) => {
-                        errln!("error: write {}: {}", out, e);
-                        1
+                    let out = out.unwrap();
+                    match fs::write(&out, format!("{}\n", changed.canonical_json())) {
+                        Ok(_) => {
+                            outln!("ROUTER RECONFIGURED");
+                            outln!("ops: {}", ops.len());
+                            outln!("nodes: {}", changed.nodes.len());
+                            outln!("attestation: {}", changed.attestation());
+                            outln!("out: {}", out);
+                            0
+                        }
+                        Err(e) => {
+                            errln!("error: write {}: {}", out, e);
+                            1
+                        }
                     }
-                },
+                }
                 Err(e) => {
                     errln!("error: {}", e);
                     1
@@ -1877,6 +1905,40 @@ mod tests {
         );
         assert_eq!(
             run_cli(&["router".to_string(), "diff".to_string(), inv.to_string()]),
+            2
+        );
+        let dry_out = dir.join("should-not-exist.json");
+        let d = dry_out.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--dry-run".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--dry-run".to_string(),
+                "--out".to_string(),
+                d.clone(),
+            ]),
+            0
+        );
+        assert!(!Path::new(&d).exists(), "dry-run must not write the output file");
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+            ]),
             2
         );
         let _ = fs::remove_dir_all(&dir);
