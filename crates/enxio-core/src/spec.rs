@@ -658,6 +658,111 @@ pub fn bench_specs(count: usize) -> Vec<VpsSpec> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanStep {
+    pub action: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpecPlan {
+    pub spec_name: String,
+    pub spec_hash: String,
+    pub os: String,
+    pub steps: Vec<PlanStep>,
+    pub plan_hash: String,
+}
+
+impl SpecPlan {
+    fn body_json(&self) -> Value {
+        let steps: Vec<Value> = self
+            .steps
+            .iter()
+            .map(|st| {
+                Value::obj(vec![
+                    ("action", Value::Str(st.action.clone())),
+                    ("detail", Value::Str(st.detail.clone())),
+                    ("executed", Value::Bool(false)),
+                ])
+            })
+            .collect();
+        Value::obj(vec![
+            ("claim_class", Value::Str(CLAIM_CLASS.to_string())),
+            ("executed", Value::Bool(false)),
+            ("os", Value::Str(self.os.clone())),
+            ("reality", Value::Str("SIMULATION (descriptive plan; nothing is provisioned)".to_string())),
+            ("spec_hash", Value::Str(self.spec_hash.clone())),
+            ("spec_name", Value::Str(self.spec_name.clone())),
+            ("steps", Value::Arr(steps)),
+        ])
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut pairs = match self.body_json() {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("plan_hash".to_string(), Value::Str(self.plan_hash.clone())));
+        Value::Obj(pairs.into_iter().collect())
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        out.push_str("PROVISION PLAN\n");
+        out.push_str(&format!("spec: {} (os={})\n", self.spec_name, self.os));
+        out.push_str(&format!("spec_hash: {}\n", self.spec_hash));
+        out.push_str("executed: false (descriptive plan; nothing is provisioned)\n");
+        for st in &self.steps {
+            out.push_str(&format!("step: {} {}\n", st.action, st.detail));
+        }
+        out.push_str("reality: SIMULATION (descriptive plan; no network, no secrets)\n");
+        out.push_str(&format!("plan_hash: {}\n", self.plan_hash));
+        out
+    }
+}
+
+/// Deterministic descriptive provisioning plan for an Engineered VPS spec.
+/// Nothing is executed; every step carries `executed=false`.
+pub fn plan_spec(spec: &VpsSpec) -> SpecPlan {
+    let mut steps = Vec::new();
+    let cap = &spec.capacity;
+    for (action, value) in [
+        ("allocate-disk", cap.disk_gb),
+        ("allocate-ram", cap.ram_gb),
+        ("allocate-vram", cap.vram_gb),
+        ("allocate-nvme", cap.nvme_gb),
+    ] {
+        steps.push(PlanStep {
+            action: action.to_string(),
+            detail: format!("{} GB virtual quota (cap {} GB)", value, TARGET_GB),
+        });
+    }
+    steps.push(PlanStep {
+        action: "os-profile".to_string(),
+        detail: format!("{} profile (declarative; no install executed)", spec.os.as_string()),
+    });
+    for p in &spec.ports {
+        steps.push(PlanStep {
+            action: format!("{}-port", p.mode),
+            detail: format!("{} {}/{} mode={}", p.name, p.port, p.protocol, p.mode),
+        });
+    }
+    steps.push(PlanStep {
+        action: "claim-class".to_string(),
+        detail: format!("{} (virtual quota; no physical capacity claimed)", spec.claim_class()),
+    });
+    let mut plan = SpecPlan {
+        spec_name: spec.name.clone(),
+        spec_hash: spec.spec_hash(),
+        os: spec.os.as_string(),
+        steps,
+        plan_hash: String::new(),
+    };
+    let body = plan.body_json();
+    plan.plan_hash = sha256_hex(json::stringify(&body).as_bytes());
+    plan
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FleetQuota {
     pub spec_count: usize,
     pub raw: Capacity,
@@ -756,6 +861,38 @@ mod tests {
             }],
             labels: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn provision_plan_is_deterministic() {
+        let s = sample();
+        let a = plan_spec(&s);
+        let b = plan_spec(&sample());
+        assert_eq!(a, b);
+        assert_eq!(a.plan_hash, b.plan_hash);
+        assert_eq!(a.plan_hash.len(), 64);
+        assert_eq!(a.spec_hash, s.spec_hash());
+        assert_eq!(a.steps.len(), 4 + 1 + 1 + 1);
+        assert_eq!(a.steps[0].action, "allocate-disk");
+        assert!(a.steps[0].detail.contains("100000 GB virtual quota"));
+        assert_eq!(a.steps[4].action, "os-profile");
+        assert_eq!(a.steps[5].action, "ingress-port");
+        assert!(a.steps[5].detail.contains("web 443/tcp"));
+        assert_eq!(a.steps[6].action, "claim-class");
+        let j = a.to_json();
+        assert_eq!(j.get("executed").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(j.get("plan_hash").and_then(|x| x.as_str()), Some(a.plan_hash.as_str()));
+        assert_eq!(j.get("reality").and_then(|x| x.as_str()), Some("SIMULATION (descriptive plan; nothing is provisioned)"));
+        let steps = j.get("steps").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(steps.len(), 7);
+        assert!(steps.iter().all(|st| st.get("executed").and_then(|x| x.as_bool()) == Some(false)));
+        let mut other = sample();
+        other.capacity.ram_gb = 8;
+        let c = plan_spec(&other);
+        assert_ne!(a.plan_hash, c.plan_hash);
+        assert!(a.render().contains("PROVISION PLAN"));
+        assert!(a.render().contains("executed: false"));
+        assert!(a.render().contains(&format!("plan_hash: {}", a.plan_hash)));
     }
 
     #[test]

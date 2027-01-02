@@ -38,6 +38,11 @@ echo "== selfcheck =="
 echo "== spec / router / capsule =="
 ./enxio spec validate examples/spec-100tb.json
 ./enxio spec show examples/spec-100tb.json | grep -q "SIMULATION"
+./enxio spec plan examples/spec-100tb.json | tee "$TMP/plan.txt" | grep -q "^plan_hash: "
+grep -q "^executed: false" "$TMP/plan.txt"
+grep -q "^step: allocate-disk 100000 GB virtual quota" "$TMP/plan.txt"
+grep -q "^reality: SIMULATION" "$TMP/plan.txt"
+./enxio spec plan examples/spec-100tb.json --json | grep -q '"executed":false'
 ./enxio router verify examples/router-inventory.json
 ./enxio router plan examples/router-inventory.json | grep -q "executed=false"
 ./enxio router attest examples/router-inventory.json --out "$TMP/att.json" | grep -q "^reality: SIMULATION"

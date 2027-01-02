@@ -56,9 +56,35 @@ grep -q '"capacity"' "$TMP/spec-show.json"
 grep -q '"diff_hash"' "$TMP/spec-diff.json"
 "$ENXIO" spec quota examples/fleet-specs.json --json > "$TMP/spec-quota.json"
 grep -q '"fleet_hash"' "$TMP/spec-quota.json"
+echo "== spec plan (v0.15.0) =="
+"$ENXIO" spec plan examples/spec-100tb.json > "$TMP/plan1.txt"
+"$ENXIO" spec plan examples/spec-100tb.json > "$TMP/plan2.txt"
+diff -u "$TMP/plan1.txt" "$TMP/plan2.txt"
+grep -q '^PROVISION PLAN' "$TMP/plan1.txt"
+grep -q '^executed: false' "$TMP/plan1.txt"
+grep -q '^step: allocate-disk 100000 GB virtual quota (cap 100000 GB)' "$TMP/plan1.txt"
+grep -q '^step: os-profile linux profile' "$TMP/plan1.txt"
+grep -q '^reality: SIMULATION' "$TMP/plan1.txt"
+grep -q '^plan_hash: ' "$TMP/plan1.txt"
+"$ENXIO" spec plan examples/spec-100tb.json --json > "$TMP/plan1.json"
+"$ENXIO" spec plan examples/spec-100tb.json --json > "$TMP/plan2.json"
+diff -u "$TMP/plan1.json" "$TMP/plan2.json"
+grep -q '"executed":false' "$TMP/plan1.json"
+grep -q '"plan_hash"' "$TMP/plan1.json"
+grep -q '"claim_class":"SIMULATION"' "$TMP/plan1.json"
+"$ENXIO" spec plan examples/spec-small.json --json > "$TMP/plan-small.json"
+if diff -q "$TMP/plan1.json" "$TMP/plan-small.json" >/dev/null; then
+  echo "different specs must produce different plan hashes" >&2; exit 1
+fi
 cat > "$TMP/bad-spec.json" <<'JSON'
 {"name":"bad-spec","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":0},"os":"linux","ports":[{"name":"a","mode":"ingress","port":443,"protocol":"tcp"},{"name":"b","mode":"ingress","port":443,"protocol":"tcp"}],"labels":{"Bad Key":"x"}}
 JSON
+if "$ENXIO" spec plan "$TMP/bad-spec.json" > "$TMP/bad-plan-out.txt" 2>&1; then
+  echo "spec plan on invalid spec must fail" >&2; exit 1
+fi
+if "$ENXIO" spec plan > "$TMP/no-plan-out.txt" 2>&1; then
+  echo "spec plan without a file must fail" >&2; exit 1
+fi
 if "$ENXIO" spec validate "$TMP/bad-spec.json" > "$TMP/bad-spec-out.txt" 2>&1; then
   echo "invalid spec must be rejected" >&2; exit 1
 fi

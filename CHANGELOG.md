@@ -3,6 +3,18 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- `enxio spec plan <file> [--json]`: deterministic descriptive provisioning plan for an
+  Engineered VPS spec (`enxio_core::spec::plan_spec`). Emits ordered steps — `allocate-disk`,
+  `allocate-ram`, `allocate-vram`, `allocate-nvme` (virtual quota, cap 100000 GB),
+  `os-profile`, one `<mode>-port` step per declared port, and `claim-class` — each marked
+  `executed=false`, plus `spec_hash` and a `plan_hash` (SHA-256 of the canonical plan body).
+  Human output prints `PROVISION PLAN`, `executed: false`, steps, `reality: SIMULATION`, and
+  `plan_hash`; `--json` is canonical. Invalid spec exits 1; missing file exits 2.
+
 ## [0.14.0] - 2027-01-02
 
 ### Added
