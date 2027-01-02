@@ -189,6 +189,13 @@ fi
 diff -u "$TMP/app1.txt" "$TMP/app2.txt"
 grep -q "Exodus Router" "$TMP/app1.txt"
 grep -q "Engineered VPS" "$TMP/app1.txt"
+cp examples/spec-small.json "$TMP/state/spec.json"
+cp examples/router-inventory.json "$TMP/state/inventory.json"
+"$APP" --once --page fleet --state-dir "$TMP/state" | tee "$TMP/app-fleet.txt"
+grep -q "ENXIO-SERVER - fleet view" "$TMP/app-fleet.txt"
+grep -q "claim=SIMULATION" "$TMP/app-fleet.txt"
+grep -q "inventory: 2 nodes (active=1 idle=1 retired=0)" "$TMP/app-fleet.txt"
+grep -q "reality  : SIMULATION" "$TMP/app-fleet.txt"
 
 echo "== version manager =="
 VHOME="$TMP/vm-home"

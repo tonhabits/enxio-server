@@ -3,6 +3,29 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.4] - 2027-01-02
+
+### Added
+
+- `enxio-app` fleet view (third view, `Tab` cycles overview -> fleet -> help):
+  reads `spec.json` and `inventory.json` from the state dir and renders deterministic
+  ASCII: spec name/OS/claim class, capacity, fleet quota (capped at 100 TB, `over_target`),
+  ports, `spec_hash`, `fleet_hash`, inventory node counts by status, attestation, first
+  nodes with tags, and an explicit `SIMULATION - descriptive only, no network probe, no
+  secrets` line. Missing/invalid files show actionable messages instead of failing.
+- `--page fleet` for the GUI and for `--once` text output (`enxio-app --once --page fleet
+  --state-dir <dir>`), so the fleet view is testable without a display; help view lists the
+  new view.
+- `enxio-app` now depends on the workspace `enxio-router` crate (zero external crates).
+- Tests: fleet view content (spec/inventory present, missing files), page cycle, invalid
+  `--page` rc=2, `--once --page fleet` rc=0; `verify.sh` checks fleet text output;
+  `smoke-release.sh` checks fleet `--once` and `--gui --page fleet` under Xvfb.
+
+### Changed
+
+- APP_USAGE and help lines updated; workspace version bumped to 0.8.4; QUALITY Q24 added
+  (DONE), ROADMAP and README updated.
+
 ## [0.8.3] - 2027-01-02
 
 ### Added

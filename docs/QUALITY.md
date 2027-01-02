@@ -31,6 +31,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q21 | Exodus Router: bukti integritas inventaris (attestation/challenge) yang bisa direkam & diverifikasi offline | DONE | v0.8.0: `enxio router attest <manifest> [--out] [--nonce]` (record kanonik attestation/challenge/response/opt_in_nodes, reality SIMULATION, tanpa probe jaringan) + `enxio router check-attestation <manifest> <record>` (OK/INVALID + hint); tes roundtrip/nonce/tamper/perubahan manifest + verify.sh + smoke arsip |
 | Q22 | Exodus Router: plan diff terbaca (before→after + hash) dan rollback manifest deterministik | DONE | v0.8.1: `enxio router diff <from> <to> [--json]` (added/removed/changed per field + `diff_hash`) + `enxio router rollback <from> <to> --out <ops.json>` (ops revert, self-check re-apply = attestation `<from>`, `verified: true`); tes unit + CLI + verify.sh + smoke arsip (diff → rollback → reconfigure → verify) |
 | Q23 | Exodus Router: preview mutasi tanpa menulis (dry-run) + alur provenance ke proof trace | DONE | v0.8.3: `enxio router reconfigure --dry-run` (diff + attestation hasil + `diff_hash`, `wrote: false`, tidak pernah menulis file; `--out` opsional/diabaikan) + alur `trace append --kind reconfigure --payload <diff_hash>` → `trace export --json`; tes CLI + verify.sh + smoke arsip |
+| Q24 | `enxio-app` dashboard lebih kaya: view fleet (spec, quota, port, node, attestation) | DONE | v0.8.4: view ketiga `fleet` (`Tab` overview→fleet→help), baca `spec.json` + `inventory.json` state dir, tampilkan kapasitas/kuota cap 100 TB/port/spec_hash/fleet_hash/jumlah node per status/attestation/daftar node + label `SIMULATION`; `--page fleet` untuk GUI & `--once`; tes unit + verify.sh + smoke arsip (`--once --page fleet`, `--gui --page fleet` di Xvfb) |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -79,7 +80,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.8.1 | Q22: router plan diff + rollback manifest (`router diff`, `router rollback`) | unit test + CLI + verify.sh + smoke arsip |
 | v0.8.2 | Q15 berkala: riset domain 2027-01-02 (10 sumber publik 2026: hash drift, provenance, dry-run, rollback, higiene rahasia) | `docs/INSIGHTS-VPS.md` + keputusan siklus berikutnya |
 | v0.8.3 | Q23: `router reconfigure --dry-run` + alur provenance trace | tes CLI + verify.sh + smoke arsip |
-| v0.8.x (rencana) | `enxio-app` fleet/spec views (dashboard lebih kaya) | tes + capture |
+| v0.8.4 | Q24: `enxio-app` fleet view (`--page fleet`, Tab overview→fleet→help) | tes unit + verify.sh + smoke arsip |
+| v0.9.x (rencana) | Screenshot fleet view untuk README, penyempurnaan pengalaman desktop | capture + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
