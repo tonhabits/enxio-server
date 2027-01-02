@@ -48,8 +48,8 @@ USAGE:
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
   enxio router plan <manifest>
-  enxio router merge <a> <b> --out <file>
-  enxio router split <manifest> --tag <tag> --out-dir <dir>
+  enxio router merge <a> <b> --out <file> [--trace <file>]
+  enxio router split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
   enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
   enxio router attest <manifest> [--out <file>] [--nonce <text>]
   enxio router check-attestation <manifest> <record.json>
@@ -105,9 +105,11 @@ usage: enxio router <subcommand> [args]
 
   verify <manifest>            validate an opt-in inventory (consent, vault: refs, no secrets)
   plan <manifest>              descriptive connection plan (executed=false, nothing runs)
-  merge <a> <b> --out <file>   merge two inventories (duplicate ids must agree)
-  split <manifest> --tag <tag> --out-dir <dir>
+  merge <a> <b> --out <file> [--trace <file>]
+                               merge two inventories (duplicate ids must agree)
+  split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
                                split nodes by tag into in/out inventories
+                               (--trace appends a merge/split record with the diff_hash)
   reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
                                apply add/remove/retag operations deterministically;
                                --dry-run prints the diff + result attestation without writing;
@@ -627,7 +629,7 @@ fn cmd_router(args: &[String]) -> i32 {
             0
         }
         "merge" => {
-            let pos = positionals(rest, &["--out"]);
+            let pos = positionals(rest, &["--out", "--trace"]);
             if pos.len() < 2 {
                 errln!("error: merge requires two inventory files");
                 return 2;
@@ -639,6 +641,11 @@ fn cmd_router(args: &[String]) -> i32 {
                     return 2;
                 }
             };
+            let trace_target = flag_value(rest, "--trace");
+            if rest.iter().any(|a| a == "--trace") && trace_target.is_none() {
+                errln!("error: --trace requires a file path");
+                return 2;
+            }
             let a = match load_inventory(&pos[0]) {
                 Ok(i) => i,
                 Err(e) => {
@@ -653,6 +660,12 @@ fn cmd_router(args: &[String]) -> i32 {
                     return 1;
                 }
             };
+            if let Some(tp) = &trace_target {
+                if let Err(e) = validate_trace_target(tp) {
+                    errln!("error: {} (nothing written)", e);
+                    return 1;
+                }
+            }
             match Inventory::merge(&a, &b) {
                 Ok(merged) => match fs::write(&out, format!("{}\n", merged.canonical_json())) {
                     Ok(_) => {
@@ -660,6 +673,19 @@ fn cmd_router(args: &[String]) -> i32 {
                         outln!("nodes: {}", merged.nodes.len());
                         outln!("attestation: {}", merged.attestation());
                         outln!("out: {}", out);
+                        if let Some(tp) = &trace_target {
+                            let diff = a.diff(&merged);
+                            match append_provenance(tp, "merge", &diff.diff_hash) {
+                                Ok((seq, head)) => {
+                                    outln!("diff_hash: {}", diff.diff_hash);
+                                    outln!("trace: {} seq={} head={}", tp, seq, head);
+                                }
+                                Err(e) => {
+                                    errln!("error: {}", e);
+                                    return 1;
+                                }
+                            }
+                        }
                         0
                     }
                     Err(e) => {
@@ -674,7 +700,7 @@ fn cmd_router(args: &[String]) -> i32 {
             }
         }
         "split" => {
-            let pos = positionals(rest, &["--tag", "--out-dir"]);
+            let pos = positionals(rest, &["--tag", "--out-dir", "--trace"]);
             let file = match pos.first() {
                 Some(f) => f.clone(),
                 None => {
@@ -689,6 +715,11 @@ fn cmd_router(args: &[String]) -> i32 {
                     return 2;
                 }
             };
+            let trace_target = flag_value(rest, "--trace");
+            if rest.iter().any(|a| a == "--trace") && trace_target.is_none() {
+                errln!("error: --trace requires a file path");
+                return 2;
+            }
             let out_dir = match flag_value(rest, "--out-dir") {
                 Some(d) => PathBuf::from(d),
                 None => {
@@ -710,6 +741,12 @@ fn cmd_router(args: &[String]) -> i32 {
                 }
                 return 1;
             }
+            if let Some(tp) = &trace_target {
+                if let Err(e) = validate_trace_target(tp) {
+                    errln!("error: {} (nothing written)", e);
+                    return 1;
+                }
+            }
             if let Err(e) = fs::create_dir_all(&out_dir) {
                 errln!("error: create {}: {}", out_dir.display(), e);
                 return 1;
@@ -728,6 +765,19 @@ fn cmd_router(args: &[String]) -> i32 {
             outln!("ROUTER SPLIT tag={}", tag);
             outln!("selected: {} nodes attestation={} file={}", selected.nodes.len(), selected.attestation(), sel_path.display());
             outln!("rest: {} nodes attestation={} file={}", rest_inv.nodes.len(), rest_inv.attestation(), rest_path.display());
+            if let Some(tp) = &trace_target {
+                let diff = inv.diff(&selected);
+                match append_provenance(tp, "split", &diff.diff_hash) {
+                    Ok((seq, head)) => {
+                        outln!("diff_hash: {}", diff.diff_hash);
+                        outln!("trace: {} seq={} head={}", tp, seq, head);
+                    }
+                    Err(e) => {
+                        errln!("error: {}", e);
+                        return 1;
+                    }
+                }
+            }
             0
         }
         "attest" => {
@@ -2117,6 +2167,87 @@ mod tests {
             1
         );
         assert!(!Path::new(&bo).exists(), "invalid trace must abort before writing output");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_merge_split_trace_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-ms-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let a = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let b = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory-extra.json");
+        let merged = dir.join("merged.json");
+        let trace = dir.join("ms.trace");
+        let m = merged.to_string_lossy().to_string();
+        let t = trace.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "merge".to_string(),
+                a.to_string(),
+                b.to_string(),
+                "--out".to_string(),
+                m.clone(),
+                "--trace".to_string(),
+                t.clone(),
+            ]),
+            0
+        );
+        let split_dir = dir.join("split");
+        let sd = split_dir.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "split".to_string(),
+                m.clone(),
+                "--tag".to_string(),
+                "pool-b".to_string(),
+                "--out-dir".to_string(),
+                sd.clone(),
+                "--trace".to_string(),
+                t.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["trace".to_string(), "verify".to_string(), t.clone()]),
+            0
+        );
+        let text = fs::read_to_string(&trace).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.contains("\"kind\":\"merge\""));
+        assert!(text.contains("\"kind\":\"split\""));
+        let bad = dir.join("bad.trace");
+        fs::write(&bad, text.replacen("merge", "tampered", 1)).unwrap();
+        let no_out = dir.join("no.json");
+        let no = no_out.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "merge".to_string(),
+                a.to_string(),
+                b.to_string(),
+                "--out".to_string(),
+                no.clone(),
+                "--trace".to_string(),
+                bad.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        assert!(!Path::new(&no).exists(), "invalid trace must abort merge before writing");
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "merge".to_string(),
+                a.to_string(),
+                b.to_string(),
+                "--out".to_string(),
+                no.clone(),
+                "--trace".to_string(),
+            ]),
+            2
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
