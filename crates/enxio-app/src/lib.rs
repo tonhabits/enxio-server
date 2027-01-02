@@ -372,6 +372,49 @@ fn short(hash: &str) -> String {
     }
 }
 
+fn ascii_field(raw: &str) -> String {
+    raw.chars()
+        .map(|c| if c.is_ascii_graphic() { c } else { '_' })
+        .take(24)
+        .collect()
+}
+
+/// Compact live status for the GUI footer: daemon heartbeat + trace verification.
+pub fn status_line(state_dir: &Path) -> String {
+    let daemon = match read_heartbeat(state_dir) {
+        Some(hb) => {
+            let tick = hb.get("tick").and_then(|x| x.as_u64()).unwrap_or(0);
+            let status = hb.get("status").and_then(|x| x.as_str()).unwrap_or("unknown");
+            format!("daemon={} tick={}", ascii_field(status), tick)
+        }
+        None => "daemon=absent".to_string(),
+    };
+    let trace_path = state_dir.join("daemon.trace");
+    let trace = if !trace_path.exists() {
+        "trace=none".to_string()
+    } else {
+        match fs::read_to_string(&trace_path) {
+            Ok(text) => match ProofTrace::from_text(&text) {
+                Ok(t) => match t.verify() {
+                    Ok(_) => format!("trace=OK({})", t.records.len()),
+                    Err(_) => "trace=INVALID".to_string(),
+                },
+                Err(_) => "trace=PARSE_ERROR".to_string(),
+            },
+            Err(_) => "trace=UNREADABLE".to_string(),
+        }
+    };
+    format!("{}  {}", daemon, trace)
+}
+
+/// Footer line shared by both GUI backends: keys + live status.
+pub fn footer_line(status: &str) -> String {
+    format!(
+        "[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit  |  {}",
+        status
+    )
+}
+
 /// ASCII-only dashboard content shared by the text frame and the native GUI.
 pub fn dashboard_lines(state_dir: &Path) -> Vec<String> {
     let mut lines = Vec::new();
@@ -620,6 +663,35 @@ mod tests {
         let lines = dashboard_lines(&dir);
         assert!(lines.iter().all(|l| l.is_ascii()));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn status_line_and_footer() {
+        let dir = std::env::temp_dir().join("enxio-app-status-missing");
+        let empty = status_line(&dir);
+        assert_eq!(empty, "daemon=absent  trace=none");
+        let dir2 = std::env::temp_dir().join(format!("enxio-app-status-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir2);
+        fs::create_dir_all(&dir2).unwrap();
+        fs::write(
+            dir2.join("heartbeat.json"),
+            r#"{"capsule":0,"status":"ok","tick":4,"trace_head":"00"}"#,
+        )
+        .unwrap();
+        let mut trace = ProofTrace::new();
+        trace.append("tick", "1");
+        trace.append("tick", "2");
+        fs::write(dir2.join("daemon.trace"), trace.to_text()).unwrap();
+        let live = status_line(&dir2);
+        assert!(live.contains("daemon=ok tick=4"));
+        assert!(live.contains("trace=OK(2)"));
+        let footer = footer_line(&live);
+        assert!(footer.starts_with("[Tab] View"));
+        assert!(footer.contains("|  daemon=ok tick=4  trace=OK(2)"));
+        assert!(footer.is_ascii());
+        fs::write(dir2.join("daemon.trace"), "tampered\n").unwrap();
+        assert!(status_line(&dir2).contains("trace=PARSE_ERROR"));
+        let _ = fs::remove_dir_all(&dir2);
     }
 
     #[test]

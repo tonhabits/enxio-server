@@ -1,8 +1,8 @@
 //! Native X11 desktop window for enxio-app (zero external crates, links libX11).
 
 use super::{
-    cycle_font_scale, log_line, next_page, next_theme, page_for_key, page_lines, save_prefs,
-    GuiOptions, UiPrefs,
+    cycle_font_scale, footer_line, log_line, next_page, next_theme, page_for_key, page_lines,
+    save_prefs, status_line, GuiOptions, UiPrefs,
 };
 use crate::icon_rgba::{ICON_H, ICON_RGBA, ICON_W};
 use enxio_core::VERSION;
@@ -246,7 +246,7 @@ impl Ctx {
         );
     }
 
-    unsafe fn redraw(&self, lines: &[String], theme: &str, scale: u32, page: &str) {
+    unsafe fn redraw(&self, lines: &[String], theme: &str, scale: u32, page: &str, status: &str) {
         let c = if theme == "light" { self.light } else { self.dark };
         let (ft, fb, fs) = font_names(scale);
         let fid_title = self.fonts.pick(ft);
@@ -304,7 +304,7 @@ impl Ctx {
         self.text(
             28,
             WIN_H as c_int - 24,
-            "[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit",
+            &footer_line(status),
             c.dim,
             fid_small,
         );
@@ -403,7 +403,7 @@ pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
         XMapWindow(dpy, win);
         XFlush(dpy);
         let mut lines = page_lines(state_dir, &page);
-        ctx.redraw(&lines, &theme, font_scale, &page);
+        ctx.redraw(&lines, &theme, font_scale, &page, &status_line(state_dir));
         XFlush(dpy);
         log_line(&format!(
             "gui window created 920x640 (X11) theme={} font_scale={} page={}",
@@ -498,7 +498,7 @@ pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
                 dirty = true;
             }
             if dirty {
-                ctx.redraw(&lines, &theme, font_scale, &page);
+                ctx.redraw(&lines, &theme, font_scale, &page, &status_line(state_dir));
                 XFlush(dpy);
             }
             if let Some(ms) = opts.exit_after_ms {
