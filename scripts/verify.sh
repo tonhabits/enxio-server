@@ -93,7 +93,7 @@ grep -q "label key" "$TMP/bad-spec-out.txt"
 grep -q "(hint:" "$TMP/bad-spec-out.txt"
 
 echo "== per-subcommand help (Q18) =="
-for cmd in spec capsule router trace daemon vm bench audit; do
+for cmd in spec capsule router trace daemon vm bench audit vault; do
   "$ENXIO" "$cmd" --help > "$TMP/help-$cmd.txt"
   grep -q "^usage: enxio $cmd" "$TMP/help-$cmd.txt"
   "$ENXIO" help "$cmd" > "$TMP/help2-$cmd.txt"
@@ -228,6 +228,41 @@ grep -q "check-port 80: DENY" "$TMP/capsule-port-deny.txt"
 "$ENXIO" capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 "$ENXIO" trace verify "$AUDIT"
+
+echo "== capsule verify (v0.19.0) =="
+CAPDIR="$(dirname "$AUDIT")"
+"$ENXIO" capsule verify "$CAPDIR" | tee "$TMP/capsule-verify.txt"
+grep -q '^CAPSULE VERIFY' "$TMP/capsule-verify.txt"
+grep -q '^spec_id: router-sandbox' "$TMP/capsule-verify.txt"
+grep -q '^fingerprint_ok: true' "$TMP/capsule-verify.txt"
+grep -q '^network_default: deny' "$TMP/capsule-verify.txt"
+grep -q '^work_dir: present' "$TMP/capsule-verify.txt"
+grep -q '^audit: OK records=1 head=' "$TMP/capsule-verify.txt"
+grep -q '^reality: SIMULATION' "$TMP/capsule-verify.txt"
+grep -q '^capsule_hash: ' "$TMP/capsule-verify.txt"
+"$ENXIO" capsule verify "$CAPDIR" --json > "$TMP/capsule-verify1.json"
+"$ENXIO" capsule verify "$CAPDIR" --json > "$TMP/capsule-verify2.json"
+diff -u "$TMP/capsule-verify1.json" "$TMP/capsule-verify2.json"
+grep -q '"fingerprint_ok":true' "$TMP/capsule-verify1.json"
+grep -q '"network_default":"deny"' "$TMP/capsule-verify1.json"
+grep -q '"capsule_hash"' "$TMP/capsule-verify1.json"
+cp -r "$CAPDIR" "$TMP/capsule-tampered"
+sed -i 's/"network_default":"deny"/"network_default":"allow"/' "$TMP/capsule-tampered/policy.json"
+if "$ENXIO" capsule verify "$TMP/capsule-tampered" > "$TMP/capsule-bad-policy.txt" 2>&1; then
+  echo "capsule verify with tampered policy must fail" >&2; exit 1
+fi
+grep -q "network_default must be deny" "$TMP/capsule-bad-policy.txt"
+cp -r "$CAPDIR" "$TMP/capsule-tampered-trace"
+sed -i 's/"materialize"/"tampered"/' "$TMP/capsule-tampered-trace/audit.trace"
+if "$ENXIO" capsule verify "$TMP/capsule-tampered-trace" > "$TMP/capsule-bad-trace.txt" 2>&1; then
+  echo "capsule verify with tampered audit trace must fail" >&2; exit 1
+fi
+if "$ENXIO" capsule verify >/dev/null 2>&1; then
+  echo "capsule verify without a dir must fail" >&2; exit 1
+fi
+if "$ENXIO" capsule verify "$TMP/no-such-capsule" >/dev/null 2>&1; then
+  echo "capsule verify on missing dir must fail" >&2; exit 1
+fi
 
 echo "== audit report (v0.12.0) =="
 "$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json | tee "$TMP/audit.txt"

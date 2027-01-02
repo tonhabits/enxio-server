@@ -3,6 +3,19 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.19.0] - 2027-01-02
+
+### Added
+
+- `enxio capsule verify <capsule-dir> [--json]` (`enxio_capsule::verify_materialized`): verifies
+  a materialized capsule directory — `policy.json` spec validity, stored fingerprint equals
+  the recomputed `spec.fingerprint()`, isolation class, `network_default=deny`, `work/` dir
+  present, and the `audit.trace` proof chain (must be valid and contain a `materialize`
+  record for that fingerprint). Prints `CAPSULE VERIFY` with `fingerprint_ok: true`,
+  `audit: OK records=N head=…`, `reality: SIMULATION`, and a `capsule_hash` (SHA-256 of the
+  canonical body); `--json` is canonical. Tampered policy/trace or missing dir exits 1;
+  missing argument exits 2.
+
 ## [0.18.0] - 2027-01-02
 
 ### Added

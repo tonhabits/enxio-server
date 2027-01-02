@@ -67,6 +67,16 @@ grep -q '"claim_class":"SIMULATION"' "$TMP/router-plan.json"
 ./enxio capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
 ./enxio trace verify "$AUDIT"
+CAPDIR="$(dirname "$AUDIT")"
+./enxio capsule verify "$CAPDIR" | tee "$TMP/capsule-verify.txt" | grep -q "^fingerprint_ok: true"
+grep -q "^audit: OK records=1 head=" "$TMP/capsule-verify.txt"
+grep -q "^capsule_hash: " "$TMP/capsule-verify.txt"
+./enxio capsule verify "$CAPDIR" --json | grep -q '"capsule_hash"'
+cp -r "$CAPDIR" "$TMP/capsule-bad"
+sed -i 's/"materialize"/"tampered"/' "$TMP/capsule-bad/audit.trace"
+if ./enxio capsule verify "$TMP/capsule-bad" >/dev/null 2>&1; then
+  echo "tampered capsule must fail verify" >&2; exit 1
+fi
 ./enxio trace export "$AUDIT" --json | grep -q '"valid":true'
 ./enxio trace append "$TMP/smoke.trace" --kind smoke --payload 'release' | grep -q '^seq: 1'
 ./enxio trace verify "$TMP/smoke.trace" | grep -q '^records: 1'

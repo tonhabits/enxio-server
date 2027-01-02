@@ -197,6 +197,8 @@ target/debug/enxio router reconfigure examples/router-inventory.json examples/re
 # Capsule (isolated virtual env)
 target/debug/enxio capsule plan examples/capsule.json --check api.example.com
 target/debug/enxio capsule materialize examples/capsule.json --root /tmp/enxio-caps
+# Verify a materialized capsule dir (fingerprint, default-deny, work dir, audit trace)
+target/debug/enxio capsule verify /tmp/enxio-caps/capsules/<fingerprint> --json
 
 # Large-fleet benchmark (Q19): 120 specs + 120 router nodes, deterministic hashes
 target/debug/enxio bench --count 120 --json

@@ -251,6 +251,157 @@ pub fn materialize(spec: &CapsuleSpec, root: &Path) -> Result<CapsuleInstance, S
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapsuleVerification {
+    pub spec_id: String,
+    pub fingerprint: String,
+    pub isolation: String,
+    pub network_default: String,
+    pub audit_records: usize,
+    pub audit_head: String,
+    pub capsule_hash: String,
+}
+
+impl CapsuleVerification {
+    fn body_json(&self) -> Value {
+        Value::obj(vec![
+            ("audit_head", Value::Str(self.audit_head.clone())),
+            ("audit_records", Value::Int(self.audit_records as i64)),
+            ("fingerprint", Value::Str(self.fingerprint.clone())),
+            ("fingerprint_ok", Value::Bool(true)),
+            ("isolation", Value::Str(self.isolation.clone())),
+            ("network_default", Value::Str(self.network_default.clone())),
+            ("reality", Value::Str("SIMULATION (descriptive policy check; no network, no secrets)".to_string())),
+            ("spec_id", Value::Str(self.spec_id.clone())),
+            ("work_dir", Value::Bool(true)),
+        ])
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut pairs = match self.body_json() {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("capsule_hash".to_string(), Value::Str(self.capsule_hash.clone())));
+        Value::Obj(pairs.into_iter().collect())
+    }
+
+    pub fn render(&self, root: &str) -> String {
+        let mut out = String::new();
+        out.push_str("CAPSULE VERIFY\n");
+        out.push_str(&format!("root: {}\n", root));
+        out.push_str(&format!("spec_id: {}\n", self.spec_id));
+        out.push_str(&format!("fingerprint: {}\n", self.fingerprint));
+        out.push_str("fingerprint_ok: true\n");
+        out.push_str(&format!("isolation: {}\n", self.isolation));
+        out.push_str(&format!("network_default: {}\n", self.network_default));
+        out.push_str("work_dir: present\n");
+        out.push_str(&format!(
+            "audit: OK records={} head={}\n",
+            self.audit_records, self.audit_head
+        ));
+        out.push_str("reality: SIMULATION (descriptive policy check; no network, no secrets)\n");
+        out.push_str(&format!("capsule_hash: {}\n", self.capsule_hash));
+        out
+    }
+}
+
+/// Verify a materialized capsule directory: policy fingerprint, isolation class,
+/// default-deny network policy, work dir, and the audit proof trace chain.
+pub fn verify_materialized(cap_root: &Path) -> Result<CapsuleVerification, String> {
+    let policy_path = cap_root.join("policy.json");
+    let text = fs::read_to_string(&policy_path).map_err(|e| {
+        format!(
+            "read {}: {} (hint: pass the capsule root dir printed by capsule materialize)",
+            policy_path.display(),
+            e
+        )
+    })?;
+    let policy = json::parse(&text)
+        .map_err(|e| format!("parse {}: {} (hint: policy.json must be valid integer-only JSON)", policy_path.display(), e))?;
+    let spec_v = policy
+        .get("spec")
+        .ok_or_else(|| "policy.json missing spec (hint: re-run capsule materialize)".to_string())?;
+    let spec = CapsuleSpec::from_json(spec_v)?;
+    let errors = spec.validate();
+    if !errors.is_empty() {
+        return Err(format!("invalid capsule spec: {}", errors.join("; ")));
+    }
+    let stored_fp = policy
+        .get("fingerprint")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let recomputed = spec.fingerprint();
+    if stored_fp != recomputed {
+        return Err(format!(
+            "fingerprint mismatch: policy={} recomputed={} (hint: policy.json was modified; re-materialize the capsule)",
+            stored_fp, recomputed
+        ));
+    }
+    let isolation = policy
+        .get("isolation")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    if isolation != ISOLATION_CLASS {
+        return Err(format!(
+            "unexpected isolation class {:?} (hint: re-materialize with this version)",
+            isolation
+        ));
+    }
+    let network_default = policy
+        .get("network_default")
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    if network_default != "deny" {
+        return Err(format!(
+            "network_default must be deny, found {:?} (hint: default-deny is mandatory)",
+            network_default
+        ));
+    }
+    let work_dir = cap_root.join("work");
+    if !work_dir.is_dir() {
+        return Err(format!(
+            "work dir missing at {} (hint: capsule is incomplete; re-materialize)",
+            work_dir.display()
+        ));
+    }
+    let audit_path = cap_root.join("audit.trace");
+    let audit_text = fs::read_to_string(&audit_path).map_err(|e| {
+        format!(
+            "read {}: {} (hint: audit trace is required for a materialized capsule)",
+            audit_path.display(),
+            e
+        )
+    })?;
+    let trace = ProofTrace::from_text(&audit_text).map_err(|e| format!("audit trace: {}", e))?;
+    trace.verify().map_err(|e| format!("audit trace invalid: {}", e))?;
+    let expected = format!("fingerprint={}", recomputed);
+    if !trace
+        .records
+        .iter()
+        .any(|r| r.kind == "materialize" && r.payload.contains(&expected))
+    {
+        return Err(format!(
+            "audit trace has no materialize record for {} (hint: re-materialize the capsule)",
+            recomputed
+        ));
+    }
+    let mut v = CapsuleVerification {
+        spec_id: spec.id.clone(),
+        fingerprint: recomputed,
+        isolation,
+        network_default,
+        audit_records: trace.records.len(),
+        audit_head: trace.head(),
+        capsule_hash: String::new(),
+    };
+    v.capsule_hash = sha256_hex(json::stringify(&v.body_json()).as_bytes());
+    Ok(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,6 +416,34 @@ mod tests {
             max_disk_mb: 1024,
             cpu_quota_permille: 250,
         }
+    }
+
+    #[test]
+    fn verify_materialized_roundtrip() {
+        let root = std::env::temp_dir().join(format!("enxio-capsule-verify-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let spec = sample();
+        let inst = materialize(&spec, &root).unwrap();
+        let v = verify_materialized(&inst.root).unwrap();
+        assert_eq!(v.spec_id, "router-sandbox");
+        assert_eq!(v.fingerprint, spec.fingerprint());
+        assert_eq!(v.network_default, "deny");
+        assert_eq!(v.audit_records, 1);
+        assert_eq!(v.audit_head, inst.audit_hash);
+        assert_eq!(v.capsule_hash.len(), 64);
+        let j = v.to_json();
+        assert_eq!(j.get("fingerprint_ok").and_then(|x| x.as_bool()), Some(true));
+        assert_eq!(j.get("capsule_hash").and_then(|x| x.as_str()), Some(v.capsule_hash.as_str()));
+        assert!(v.render("x").contains("CAPSULE VERIFY"));
+        let policy = fs::read_to_string(&inst.policy_path).unwrap();
+        fs::write(&inst.policy_path, policy.replace("router-sandbox", "router-sandbox2")).unwrap();
+        assert!(verify_materialized(&inst.root).unwrap_err().contains("fingerprint mismatch"));
+        fs::write(&inst.policy_path, policy.replace("\"network_default\":\"deny\"", "\"network_default\":\"allow\"")).unwrap();
+        assert!(verify_materialized(&inst.root).unwrap_err().contains("network_default must be deny"));
+        fs::write(&inst.policy_path, &policy).unwrap();
+        fs::write(&inst.audit_path, "tampered\n").unwrap();
+        assert!(verify_materialized(&inst.root).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
