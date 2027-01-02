@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.9.2] - 2027-01-02
+
+### Changed
+
+- README visual refresh from the `v0.9.1` release archive: `docs/assets/screenshot-cli.png`
+  now shows `selfcheck`, `spec diff`, `spec quota`, `router attest`,
+  `router check-attestation`, and `capsule plan --check/--check-port`;
+  `docs/assets/screenshot-dashboard.png` shows both deterministic text views
+  (`--once` overview and `--once --page fleet`). Captions updated to name the archive.
+- Workspace version bumped to 0.9.2 (docs/assets-only increment).
+
 ## [0.9.1] - 2027-01-02
 
 ### Fixed

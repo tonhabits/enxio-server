@@ -29,12 +29,14 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 
 ![ENXIO-SERVER CLI — selfcheck, spec diff, fleet quota, capsule policy](docs/assets/screenshot-cli.png)
 
-*CLI screenshot rendered from real `v0.3.1` release archive output: `selfcheck`, `spec diff`,
-`spec quota`, `capsule plan --check/--check-port`.*
+*CLI screenshot rendered from real `v0.9.1` release archive output: `selfcheck`, `spec diff`,
+`spec quota`, `router attest`, `router check-attestation`, `capsule plan --check/--check-port`.*
 
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
 
-*`enxio-app --once` terminal dashboard reading daemon heartbeat and audit trace.*
+*`enxio-app --once` terminal overview (daemon heartbeat, audit trace, vision summaries) and
+`enxio-app --once --page fleet` (spec capacity/quota, ports, hashes, inventory nodes and
+attestation), rendered from the `v0.9.1` release archive.*
 
 ## Desktop app (`enxio-app`)
 
