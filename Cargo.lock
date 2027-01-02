@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "enxio-app"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "enxio-core",
  "enxio-daemon",
@@ -13,18 +13,18 @@ dependencies = [
 
 [[package]]
 name = "enxio-capsule"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "enxio-core",
 ]
 
 [[package]]
 name = "enxio-core"
-version = "0.16.0"
+version = "0.17.0"
 
 [[package]]
 name = "enxio-daemon"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "enxio-capsule",
  "enxio-core",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "enxio-router"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "enxio-core",
 ]

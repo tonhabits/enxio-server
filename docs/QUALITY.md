@@ -106,6 +106,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.15.0 | Q31: `enxio spec plan` rencana provisioning deterministik (`executed=false`, `plan_hash`) | tes core + CLI + verify.sh + smoke arsip |
 | v0.15.1 | OPE-24 fixed (docs): kode keluar `spec plan` untuk file hilang = rc=1 + hint, argumen hilang = rc=2; tes CLI ditambah | docs + tes CLI + smoke arsip |
 | v0.16.0 | Q32: `enxio router plan --json` (steps/health kanonik, `executed=false`, `plan_hash`) | tes router + CLI + verify.sh + smoke arsip |
+| v0.17.0 | Screenshot CLI README di-refresh dari arsip v0.16.0 (`spec plan`, `router plan`, `audit --state-dir`) | capture nyata + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
