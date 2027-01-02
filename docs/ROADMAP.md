@@ -66,7 +66,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.13.1] Audit view in `enxio-app` (`--page audit`, `A` key, audit_hash matches CLI) — Q30.
 - [DONE v0.13.2] OPE-23 fixed: `A` key dispatch in X11 + Win32 via tested `page_for_keysym`/`page_for_vk`.
 - [DONE v0.14.0] Audit-view screenshot in README (`docs/assets/screenshot-gui-audit.png`, live v0.13.2 capture).
-- [NEXT] Optional WebGL2/WASM panel; deeper primary features (capsule/connector work).
+- [DONE v0.15.0] `enxio spec plan` deterministic descriptive provisioning plan (`executed=false`, `plan_hash`) — Q31.
+- [NEXT] Capsule/connector work (Sprint 2/3): local loopback connector mock, vault ref checks.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

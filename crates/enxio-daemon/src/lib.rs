@@ -20,8 +20,8 @@ use enxio_capsule::{append_audit, materialize, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
-    bench_specs, diff_specs, fleet_quota, parse_specs, Capacity, OsProfile, PortSpec, VpsSpec,
-    TARGET_GB,
+    bench_specs, diff_specs, fleet_quota, parse_specs, plan_spec, Capacity, OsProfile, PortSpec,
+    VpsSpec, TARGET_GB,
 };
 use enxio_core::trace::ProofTrace;
 use enxio_core::VERSION;
@@ -44,6 +44,7 @@ USAGE:
   enxio spec show <file> [--json]
   enxio spec diff <from> <to> [--json]
   enxio spec quota <file> [<file> ...] [--json]
+  enxio spec plan <file> [--json]
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
@@ -83,6 +84,8 @@ usage: enxio spec <subcommand> [args]
   show <file> [--json]         render one spec (human or canonical JSON)
   diff <from> <to> [--json]    deterministic diff between two specs
   quota <file>... [--json]     aggregate fleet quota, capped at 100 TB (100000 GB)
+  plan <file> [--json]         deterministic descriptive provisioning plan
+                               (executed=false, plan_hash; nothing is provisioned)
 
 Examples:
   enxio spec validate examples/spec-100tb.json
@@ -475,6 +478,22 @@ fn cmd_spec(args: &[String]) -> i32 {
                 outln!("{}", json::stringify(&spec.to_json()));
             } else {
                 print!("{}", spec.render());
+            }
+            0
+        }
+        "plan" => {
+            let errors = spec.validate();
+            if !errors.is_empty() {
+                for e in &errors {
+                    errln!("ERROR: {}", e);
+                }
+                return 1;
+            }
+            let plan = plan_spec(&spec);
+            if json_out {
+                outln!("{}", json::stringify(&plan.to_json()));
+            } else {
+                print!("{}", plan.render());
             }
             0
         }
@@ -2833,6 +2852,48 @@ mod tests {
             run_cli(&["spec".to_string(), "quota".to_string()]),
             2
         );
+    }
+
+    #[test]
+    fn spec_plan_cli() {
+        let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        let small = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-small.json");
+        assert_eq!(
+            run_cli(&["spec".to_string(), "plan".to_string(), spec.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "plan".to_string(),
+                spec.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["spec".to_string(), "plan".to_string(), small.to_string()]),
+            0
+        );
+        assert_eq!(run_cli(&["spec".to_string(), "plan".to_string()]), 2);
+        let dir = std::env::temp_dir().join(format!("enxio-plan-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.json");
+        fs::write(
+            &bad,
+            r#"{"name":"bad-spec","capacity":{"disk_gb":10,"ram_gb":1,"vram_gb":0,"nvme_gb":0},"os":"linux","ports":[],"labels":{"Bad Key":"x"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            run_cli(&[
+                "spec".to_string(),
+                "plan".to_string(),
+                bad.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

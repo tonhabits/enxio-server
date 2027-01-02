@@ -38,6 +38,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q28 | Laporan audit armada deterministik lintas dua visi (spec + inventory + attestation + trace) | DONE | v0.12.0: `enxio audit <spec> <inventory> [--trace <file>] [--json]` — spec_hash/fleet_hash, kuota cap 100 TB, jumlah node per status, opt-in, attestation, trace valid/records/head, `audit_hash` SHA-256, `reality=SIMULATION`; exit 1 untuk spec/inventory/trace invalid; tes CLI + verify.sh + smoke arsip |
 | Q29 | Audit satu perintah dari state dir (`spec.json` + `inventory.json` + `daemon.trace`) | DONE | v0.13.0: `enxio audit --state-dir <dir> [--trace <file>] [--json]` — auto-baca `daemon.trace` bila ada, JSON byte-identik dengan bentuk path eksplisit (audit_hash sama), campur posisi+state-dir ditolak rc=2, dir/file hilang rc=1 dengan hint; tes CLI + verify.sh + smoke arsip |
 | Q30 | View audit di `enxio-app` dengan `audit_hash` identik CLI | DONE | v0.13.2 (OPE-23 fixed: tombol `A` di X11+Win32 lewat helper teruji `page_for_keysym`/`page_for_vk`); v0.13.1: view keempat `audit` (`--page audit`, tombol `A`, `Tab` overview→fleet→audit→help, `--once --page audit`) — spec/fleet hash penuh, kuota, inventory + opt_in, attestation, trace OK/absent/INVALID, `audit_hash` dari `enxio_daemon::audit_body` yang sama dengan `enxio audit --state-dir`; input invalid → baris `invalid`/`unavailable`; tes unit `audit_view_matches_cli_hash` + verify.sh bandingkan hash app vs CLI + smoke arsip (`--once` & `--gui --page audit`) |
+| Q31 | Rencana provisioning deterministik Engineered VPS (`enxio spec plan`) | DONE | v0.15.0: `enxio spec plan <file> [--json]` — langkah terurut allocate-disk/ram/vram/nvme (kuota virtual cap 100000 GB), os-profile, port ingress/egress, claim-class; semua `executed=false`; `spec_hash` + `plan_hash` SHA-256 body kanonik; output human `PROVISION PLAN` + `reality: SIMULATION`; spec invalid rc=1, file hilang rc=2; tes core `provision_plan_is_deterministic` + CLI `spec_plan_cli` + verify.sh + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -101,6 +102,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.13.1 | Q30: view audit di `enxio-app` (`--page audit`, tombol `A`, audit_hash identik CLI) | tes unit + verify.sh + smoke arsip |
 | v0.13.2 | OPE-23 fixed: dispatch tombol `A` di X11 (`0x61/0x41`) + Win32 (`VK_A`), helper `page_for_keysym`/`page_for_vk` teruji | tes unit + verify.sh + smoke arsip |
 | v0.14.0 | Screenshot audit view di README (`docs/assets/screenshot-gui-audit.png`, capture live arsip v0.13.2) + smoke wajib aset | capture nyata + smoke arsip |
+| v0.15.0 | Q31: `enxio spec plan` rencana provisioning deterministik (`executed=false`, `plan_hash`) | tes core + CLI + verify.sh + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
