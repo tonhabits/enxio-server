@@ -60,6 +60,7 @@ USAGE:
   enxio trace append <file> --kind <kind> --payload <payload>
   enxio bench [--count <n>] [--json]
   enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
+  enxio audit --state-dir <dir> [--trace <file>] [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -181,11 +182,14 @@ fleet_hash, quota_hash, inventory_attestation, plan_steps, deterministic, elapse
 
 pub const AUDIT_HELP: &str = "\
 usage: enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
+       enxio audit --state-dir <dir> [--trace <file>] [--json]
 
 Deterministic fleet audit report: validates the spec (or fleet manifest) and the
 opt-in inventory, aggregates quota (100 TB cap), spec_hash/fleet_hash, inventory
 node counts, opt-in nodes, attestation, and (with --trace) the proof trace head
 and record count. Prints a human summary or canonical JSON with audit_hash.
+With --state-dir, reads <dir>/spec.json and <dir>/inventory.json and uses
+<dir>/daemon.trace automatically when present (unless --trace overrides it).
 Exits 1 when the spec, inventory, or trace is invalid.
 ";
 
@@ -1339,18 +1343,53 @@ fn cmd_audit(args: &[String]) -> i32 {
         print!("{}", AUDIT_HELP);
         return 0;
     }
-    let pos = positionals(args, &["--trace"]);
-    if pos.len() < 2 {
-        errln!("error: audit requires <spec.json> <inventory.json> [--trace <file>] [--json]");
+    let state_dir = flag_value(args, "--state-dir");
+    if args.iter().any(|a| a == "--state-dir") && state_dir.is_none() {
+        errln!("error: --state-dir requires a directory path");
         return 2;
     }
-    let trace_path = flag_value(args, "--trace");
-    if args.iter().any(|a| a == "--trace") && trace_path.is_none() {
+    let trace_flag = flag_value(args, "--trace");
+    if args.iter().any(|a| a == "--trace") && trace_flag.is_none() {
         errln!("error: --trace requires a file path");
         return 2;
     }
     let json_out = args.iter().any(|a| a == "--json");
-    let spec_value = match read_json(&pos[0]) {
+    let pos = positionals(args, &["--trace", "--state-dir"]);
+    let (spec_path, inv_path) = match &state_dir {
+        Some(dir) => {
+            if !pos.is_empty() {
+                errln!("error: use either --state-dir <dir> or <spec.json> <inventory.json>, not both");
+                return 2;
+            }
+            let d = Path::new(dir);
+            if !d.is_dir() {
+                errln!(
+                    "error: state dir {} is missing or not a directory (hint: it must contain spec.json and inventory.json)",
+                    dir
+                );
+                return 1;
+            }
+            (
+                d.join("spec.json").to_string_lossy().to_string(),
+                d.join("inventory.json").to_string_lossy().to_string(),
+            )
+        }
+        None => {
+            if pos.len() < 2 {
+                errln!("error: audit requires <spec.json> <inventory.json> or --state-dir <dir>");
+                return 2;
+            }
+            (pos[0].clone(), pos[1].clone())
+        }
+    };
+    let trace_path = match trace_flag {
+        Some(t) => Some(t),
+        None => state_dir
+            .as_ref()
+            .map(|dir| Path::new(dir).join("daemon.trace").to_string_lossy().to_string())
+            .filter(|p| Path::new(p).exists()),
+    };
+    let spec_value = match read_json(&spec_path) {
         Ok(v) => v,
         Err(e) => {
             errln!("error: {}", e);
@@ -1360,13 +1399,13 @@ fn cmd_audit(args: &[String]) -> i32 {
     let specs = match parse_specs(&spec_value) {
         Ok(s) => s,
         Err(e) => {
-            errln!("error: {}: {}", pos[0], e);
+            errln!("error: {}: {}", spec_path, e);
             return 1;
         }
     };
     let mut spec_errors: Vec<String> = Vec::new();
     for sp in &specs {
-        spec_errors.extend(sp.validate().into_iter().map(|e| format!("{}: {}", pos[0], e)));
+        spec_errors.extend(sp.validate().into_iter().map(|e| format!("{}: {}", spec_path, e)));
     }
     if !spec_errors.is_empty() {
         for e in &spec_errors {
@@ -1374,7 +1413,7 @@ fn cmd_audit(args: &[String]) -> i32 {
         }
         return 1;
     }
-    let inv = match load_inventory(&pos[1]) {
+    let inv = match load_inventory(&inv_path) {
         Ok(i) => i,
         Err(e) => {
             errln!("error: {}", e);
@@ -1453,6 +1492,9 @@ fn cmd_audit(args: &[String]) -> i32 {
         return 0;
     }
     outln!("AUDIT REPORT");
+    if let Some(dir) = &state_dir {
+        outln!("state_dir: {}", dir);
+    }
     outln!("spec: {} ({} specs) os={} claim={}", first.name, specs.len(), first.os.as_string(), first.claim_class());
     outln!("spec_hash: {}", first.spec_hash());
     outln!("fleet_hash: {}", quota.fleet_hash);
@@ -2567,6 +2609,104 @@ mod tests {
         );
         assert_eq!(run_cli(&["audit".to_string(), spec.to_string()]), 2);
         assert_eq!(run_cli(&["audit".to_string(), "--help".to_string()]), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audit_state_dir_cli() {
+        let spec = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/spec-100tb.json");
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let dir = std::env::temp_dir().join(format!("enxio-audit-state-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&["audit".to_string(), "--state-dir".to_string(), d.clone()]),
+            1,
+            "empty state dir must fail"
+        );
+        fs::write(dir.join("spec.json"), fs::read_to_string(spec).unwrap()).unwrap();
+        assert_eq!(
+            run_cli(&["audit".to_string(), "--state-dir".to_string(), d.clone()]),
+            1,
+            "missing inventory.json must fail"
+        );
+        fs::write(dir.join("inventory.json"), fs::read_to_string(inv).unwrap()).unwrap();
+        assert_eq!(
+            run_cli(&["audit".to_string(), "--state-dir".to_string(), d.clone()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                "--state-dir".to_string(),
+                d.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        let trace = dir.join("daemon.trace");
+        let t = trace.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "trace".to_string(),
+                "append".to_string(),
+                t.clone(),
+                "--kind".to_string(),
+                "tick".to_string(),
+                "--payload".to_string(),
+                "p1".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["audit".to_string(), "--state-dir".to_string(), d.clone()]),
+            0,
+            "daemon.trace in state dir is picked up automatically"
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                "--state-dir".to_string(),
+                d.clone(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                spec.to_string(),
+                "--state-dir".to_string(),
+                d.clone(),
+            ]),
+            2,
+            "positional spec + --state-dir must be rejected"
+        );
+        assert_eq!(
+            run_cli(&["audit".to_string(), "--state-dir".to_string()]),
+            2
+        );
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                "--state-dir".to_string(),
+                dir.join("nope").to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        let tampered = dir.join("bad.trace");
+        fs::write(&tampered, fs::read_to_string(&trace).unwrap().replacen("tick", "tampered", 1)).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "audit".to_string(),
+                "--state-dir".to_string(),
+                d.clone(),
+                "--trace".to_string(),
+                tampered.to_string_lossy().to_string(),
+            ]),
+            1
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

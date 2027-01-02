@@ -217,6 +217,33 @@ if "$ENXIO" audit examples/spec-100tb.json examples/router-inventory.json --trac
   echo "audit with tampered trace must fail" >&2; exit 1
 fi
 
+echo "== audit --state-dir (v0.13.0) =="
+mkdir -p "$TMP/audit-state"
+cp examples/spec-100tb.json "$TMP/audit-state/spec.json"
+cp examples/router-inventory.json "$TMP/audit-state/inventory.json"
+"$ENXIO" audit --state-dir "$TMP/audit-state" | tee "$TMP/audit-state.txt"
+grep -q '^AUDIT REPORT' "$TMP/audit-state.txt"
+grep -q '^state_dir: ' "$TMP/audit-state.txt"
+grep -q '^trace: absent' "$TMP/audit-state.txt"
+"$ENXIO" audit --state-dir "$TMP/audit-state" --json > "$TMP/audit-state1.json"
+diff -u "$TMP/audit1.json" "$TMP/audit-state1.json"
+cp "$TMP/audit.trace" "$TMP/audit-state/daemon.trace"
+"$ENXIO" audit --state-dir "$TMP/audit-state" | tee "$TMP/audit-state-trace.txt"
+grep -q '^trace: OK records=3 head=' "$TMP/audit-state-trace.txt"
+"$ENXIO" audit --state-dir "$TMP/audit-state" --json > "$TMP/audit-state2.json"
+diff -u "$TMP/audit-trace.json" "$TMP/audit-state2.json"
+if "$ENXIO" audit --state-dir "$TMP/audit-state" examples/spec-100tb.json >/dev/null 2>&1; then
+  echo "audit with both --state-dir and positional paths must fail" >&2; exit 1
+fi
+if "$ENXIO" audit --state-dir "$TMP/no-such-state" >/dev/null 2>&1; then
+  echo "audit with missing state dir must fail" >&2; exit 1
+fi
+cp "$TMP/audit-state/daemon.trace" "$TMP/audit-state/tampered.trace"
+sed -i 's/"one"/"ONE"/' "$TMP/audit-state/tampered.trace"
+if "$ENXIO" audit --state-dir "$TMP/audit-state" --trace "$TMP/audit-state/tampered.trace" >/dev/null 2>&1; then
+  echo "audit --state-dir with tampered --trace must fail" >&2; exit 1
+fi
+
 echo "== bench (Q19) =="
 "$ENXIO" bench --count 120 --json > "$TMP/bench.json"
 grep -q '"deterministic":true' "$TMP/bench.json"

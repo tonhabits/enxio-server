@@ -73,6 +73,12 @@ echo "== audit report =="
 ./enxio audit examples/spec-100tb.json examples/router-inventory.json --json | tee "$TMP/audit.json" | grep -q '"audit_hash"'
 grep -q '"inventory_attestation":"358772906698b5aa535285042a551fc210d57209a03639175696a9909ffc2df3"' "$TMP/audit.json"
 grep -q '"reality":"SIMULATION"' "$TMP/audit.json"
+mkdir -p "$TMP/audit-state"
+cp examples/spec-100tb.json "$TMP/audit-state/spec.json"
+cp examples/router-inventory.json "$TMP/audit-state/inventory.json"
+./enxio audit --state-dir "$TMP/audit-state" --json > "$TMP/audit-state.json"
+diff -u "$TMP/audit.json" "$TMP/audit-state.json"
+./enxio audit --state-dir "$TMP/audit-state" | grep -q "^state_dir: "
 
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
@@ -84,6 +90,10 @@ cp examples/router-inventory.json "$TMP/state/inventory.json"
 ./enxio-app --once --page help --state-dir "$TMP/state" | grep -q "ENXIO-SERVER - help & about"
 grep -q "claim=SIMULATION" "$TMP/app-fleet.txt"
 grep -q "inventory: 2 nodes" "$TMP/app-fleet.txt"
+./enxio audit --state-dir "$TMP/state" --json > "$TMP/audit-daemon.json"
+grep -q '"trace_valid":true' "$TMP/audit-daemon.json"
+grep -q '"trace_records":2' "$TMP/audit-daemon.json"
+./enxio audit --state-dir "$TMP/state" | grep -q "^trace: OK records=2 head="
 
 echo "== desktop GUI smoke =="
 if command -v xvfb-run >/dev/null 2>&1; then

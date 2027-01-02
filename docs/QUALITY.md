@@ -36,6 +36,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q26 | Status bar/footer dinamis di GUI: status daemon + verifikasi trace terkini | DONE | v0.10.0: `status_line(state_dir)` (`daemon=ok tick=N`, `trace=OK(n)`/`INVALID`/`PARSE_ERROR`/`none`, field disanitasi ASCII) + `footer_line(status)` digambar di X11 & Win32 tiap redraw/auto-refresh; tes unit (absent, live, tamper) |
 | Q27 | Provenance bawaan untuk mutasi: reconfigure/rollback/merge/split mencatat `diff_hash` ke proof trace | DONE | v0.11.0: flag `--trace <file>` pada `router reconfigure` (kind `reconfigure`) dan `router rollback` (kind `rollback`); v0.11.1: juga `router merge` (kind `merge`) dan `router split` (kind `split`); chain lama diverifikasi dulu (tamper → rc=1, tidak menulis output), tulis atomik, `--dry-run` tidak menulis trace, `--trace` tanpa nilai rc=2; tes CLI + verify.sh + smoke arsip |
 | Q28 | Laporan audit armada deterministik lintas dua visi (spec + inventory + attestation + trace) | DONE | v0.12.0: `enxio audit <spec> <inventory> [--trace <file>] [--json]` — spec_hash/fleet_hash, kuota cap 100 TB, jumlah node per status, opt-in, attestation, trace valid/records/head, `audit_hash` SHA-256, `reality=SIMULATION`; exit 1 untuk spec/inventory/trace invalid; tes CLI + verify.sh + smoke arsip |
+| Q29 | Audit satu perintah dari state dir (`spec.json` + `inventory.json` + `daemon.trace`) | DONE | v0.13.0: `enxio audit --state-dir <dir> [--trace <file>] [--json]` — auto-baca `daemon.trace` bila ada, JSON byte-identik dengan bentuk path eksplisit (audit_hash sama), campur posisi+state-dir ditolak rc=2, dir/file hilang rc=1 dengan hint; tes CLI + verify.sh + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -95,7 +96,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.11.1 | Perluas provenance `--trace` ke `router merge`/`split` | tes CLI + verify.sh + smoke arsip |
 | v0.12.0 | Q28: `enxio audit` laporan deterministik dua visi (`--json`, `--trace`, `audit_hash`) | tes CLI + verify.sh + smoke arsip |
 | v0.12.1 | Screenshot CLI README di-refresh dari arsip v0.12.0 (audit + provenance `--trace`) | capture nyata + smoke arsip |
-| v0.12.x (rencana) | Fitur lanjutan & penyempurnaan pengalaman | tes + docs |
+| v0.13.0 | Q29: `enxio audit --state-dir <dir>` (auto `daemon.trace`, JSON identik) | tes CLI + verify.sh + smoke arsip |
+| v0.13.x (rencana) | View audit di `enxio-app` / fitur lanjutan | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
