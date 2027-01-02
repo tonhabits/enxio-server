@@ -283,6 +283,40 @@ if "$ENXIO" audit --state-dir "$TMP/audit-state" --trace "$TMP/audit-state/tampe
   echo "audit --state-dir with tampered --trace must fail" >&2; exit 1
 fi
 
+echo "== vault refs (v0.18.0) =="
+"$ENXIO" vault refs examples/router-inventory.json | tee "$TMP/vault-refs.txt"
+grep -q '^VAULT REFS' "$TMP/vault-refs.txt"
+grep -q '^files: 1' "$TMP/vault-refs.txt"
+grep -q '^refs: 2' "$TMP/vault-refs.txt"
+grep -q '^ref: vault:eu-1 uses=1' "$TMP/vault-refs.txt"
+grep -q '^ref: vault:sg-1 uses=1' "$TMP/vault-refs.txt"
+grep -q '^reality: REFERENCE CHECK' "$TMP/vault-refs.txt"
+grep -q '^refs_hash: ' "$TMP/vault-refs.txt"
+"$ENXIO" vault refs examples/router-inventory.json examples/router-inventory-extra.json | tee "$TMP/vault-refs-merge.txt"
+grep -q '^files: 2' "$TMP/vault-refs-merge.txt"
+"$ENXIO" vault refs examples/router-inventory.json examples/router-inventory-extra.json --json > "$TMP/vault-refs1.json"
+"$ENXIO" vault refs examples/router-inventory.json examples/router-inventory-extra.json --json > "$TMP/vault-refs2.json"
+diff -u "$TMP/vault-refs1.json" "$TMP/vault-refs2.json"
+grep -q '"refs_hash"' "$TMP/vault-refs1.json"
+grep -q '"refs_count":' "$TMP/vault-refs1.json"
+grep -q '"name":"vault:sg-1"' "$TMP/vault-refs1.json"
+grep -q '"reality":"REFERENCE CHECK' "$TMP/vault-refs1.json"
+cat > "$TMP/bad-vault-ref.json" <<'JSON'
+{"auth_ref":"vault:Bad Name!","inline":"topsecret"}
+JSON
+if "$ENXIO" vault refs "$TMP/bad-vault-ref.json" > "$TMP/vault-bad-out.txt" 2>&1; then
+  echo "malformed vault reference must fail" >&2; exit 1
+fi
+if grep -q "Bad Name" "$TMP/vault-bad-out.txt"; then
+  echo "vault error must not echo the malformed value" >&2; exit 1
+fi
+if grep -q "topsecret" "$TMP/vault-refs.txt" "$TMP/vault-refs1.json" "$TMP/vault-bad-out.txt"; then
+  echo "vault refs must never print non-vault values" >&2; exit 1
+fi
+if "$ENXIO" vault refs >/dev/null 2>&1; then
+  echo "vault refs without files must fail" >&2; exit 1
+fi
+
 echo "== bench (Q19) =="
 "$ENXIO" bench --count 120 --json > "$TMP/bench.json"
 grep -q '"deterministic":true' "$TMP/bench.json"

@@ -40,6 +40,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q30 | View audit di `enxio-app` dengan `audit_hash` identik CLI | DONE | v0.13.2 (OPE-23 fixed: tombol `A` di X11+Win32 lewat helper teruji `page_for_keysym`/`page_for_vk`); v0.13.1: view keempat `audit` (`--page audit`, tombol `A`, `Tab` overview→fleet→audit→help, `--once --page audit`) — spec/fleet hash penuh, kuota, inventory + opt_in, attestation, trace OK/absent/INVALID, `audit_hash` dari `enxio_daemon::audit_body` yang sama dengan `enxio audit --state-dir`; input invalid → baris `invalid`/`unavailable`; tes unit `audit_view_matches_cli_hash` + verify.sh bandingkan hash app vs CLI + smoke arsip (`--once` & `--gui --page audit`) |
 | Q31 | Rencana provisioning deterministik Engineered VPS (`enxio spec plan`) | DONE | v0.15.0: `enxio spec plan <file> [--json]` — langkah terurut allocate-disk/ram/vram/nvme (kuota virtual cap 100000 GB), os-profile, port ingress/egress, claim-class; semua `executed=false`; `spec_hash` + `plan_hash` SHA-256 body kanonik; output human `PROVISION PLAN` + `reality: SIMULATION`; spec invalid atau file hilang/tak terbaca rc=1 dengan hint, argumen hilang rc=2 (koreksi OPE-24 di v0.15.1); tes core `provision_plan_is_deterministic` + CLI `spec_plan_cli` + verify.sh + smoke arsip |
 | Q32 | Rencana koneksi Exodus Router kanonik JSON dengan `plan_hash` (`enxio router plan --json`) | DONE | v0.16.0: `enxio router plan <manifest> [--json]` — steps connect (`executed=false`, `auth_ref` vault), health entries, attestation, `claim_class=SIMULATION`, `plan_hash` SHA-256 body kanonik; output human tak berubah; tes router `plan_json_is_deterministic` + CLI `router_plan_json_cli` + verify.sh (determinisme, beda inventory beda hash) + smoke arsip |
+| Q33 | Inventaris handle `vault:` lintas manifest tanpa menyentuh secret (LTC credential hygiene) | DONE | v0.18.0: `enxio vault refs <file>... [--json]` — scan rekursif string `vault:<name>`, daftar unik terurut + jumlah pakai + `refs_hash` SHA-256 body kanonik; handle malformed → rc=1 tanpa menggemakan nilai; nilai non-vault tidak pernah dicetak; tes CLI `vault_refs_cli` + verify.sh (termasuk cek tidak ada bocoran nilai) + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -108,6 +109,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.16.0 | Q32: `enxio router plan --json` (steps/health kanonik, `executed=false`, `plan_hash`) | tes router + CLI + verify.sh + smoke arsip |
 | v0.17.0 | Screenshot CLI README di-refresh dari arsip v0.16.0 (`spec plan`, `router plan`, `audit --state-dir`) | capture nyata + smoke arsip |
 | v0.17.1 | OPE-25 fixed (docs/a11y): alt text README screenshot CLI disesuaikan dengan isi gambar v0.16.0 | docs + smoke arsip |
+| v0.18.0 | Q33: `enxio vault refs` inventaris handle `vault:` + `refs_hash` (tanpa secret) | tes CLI + verify.sh + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 

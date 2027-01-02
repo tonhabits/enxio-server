@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.18.0] - 2027-01-02
+
+### Added
+
+- `enxio vault refs <file>... [--json]`: LTC credential-hygiene inventory. Scans one or more
+  JSON manifests for `vault:<name>` handles, lists unique handles sorted with use counts,
+  and prints a canonical `refs_hash` (SHA-256 of the body). Malformed handles (empty name,
+  uppercase/whitespace/other chars, >64 chars) exit 1 without echoing the value; non-vault
+  values are never read into the report or printed. Human output: `VAULT REFS` + `reality:
+  REFERENCE CHECK (only vault: handles; no secrets read or printed)`.
+
 ## [0.17.1] - 2027-01-02
 
 ### Fixed
