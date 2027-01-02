@@ -85,7 +85,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.8.5 | Screenshot fleet view di README (`docs/assets/screenshot-gui-fleet.png`, capture X11 v0.8.4) | capture nyata + smoke arsip |
 | v0.9.0 | Q25: shortcut keyboard langsung `O`/`F`/`H` di GUI + footer/help | tes unit + smoke GUI |
 | v0.9.1 | OPE-22: `--once --page help` mencetak teks help deterministik (helper `once_text`) | tes unit + verify.sh + smoke arsip |
-| v0.9.x (rencana) | Status bar/footer dinamis, refresh screenshot CLI, fitur lanjutan | tes + capture |
+| v0.9.2 | Refresh screenshot CLI + dashboard dari arsip v0.9.1 (attest/check-attestation, fleet view) | capture nyata + smoke arsip |
+| v0.9.x (rencana) | Status bar/footer dinamis, fitur lanjutan | tes + capture |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
