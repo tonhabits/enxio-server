@@ -3,6 +3,27 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.3] - 2027-01-02
+
+### Added
+
+- `enxio router reconfigure <manifest> <ops.json> --dry-run`: prints a preview
+  (`ROUTER RECONFIGURE (dry-run)`, ops count, from/to attestation, added/removed/changed
+  counts, `add:`/`remove:`/`change:` lines, `diff_hash`, `wrote: false`) without writing
+  any file; `--out` is optional with `--dry-run` and ignored if combined (still no write).
+  Without `--dry-run`, `--out` remains required (rc=2 with hint when missing).
+- Provenance workflow documented and verified: reconfigure dry-run `diff_hash` →
+  `enxio trace append --kind reconfigure --payload <diff_hash>` → `trace export --json`;
+  `verify.sh` checks the payload roundtrip and `valid:true`, `smoke-release.sh` checks
+  `--dry-run` from the release archive.
+- CLI tests: dry-run without `--out` rc=0, dry-run with `--out` does not create the file,
+  reconfigure without `--out`/`--dry-run` rc=2.
+
+### Changed
+
+- ROUTER_HELP and root USAGE updated; workspace version bumped to 0.8.3; QUALITY Q23
+  added (DONE), ROADMAP and README updated.
+
 ## [0.8.2] - 2027-01-02
 
 ### Changed

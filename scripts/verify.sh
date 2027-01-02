@@ -105,6 +105,18 @@ if "$ENXIO" router check-attestation examples/router-inventory.json "$TMP/att-ba
 fi
 grep -q "ATTESTATION INVALID" "$TMP/att-bad-out.txt"
 
+echo "== router reconfigure dry-run (preview) =="
+"$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run | tee "$TMP/reconf-dry.txt"
+grep -q '^ROUTER RECONFIGURE (dry-run)' "$TMP/reconf-dry.txt"
+grep -q '^diff_hash: ' "$TMP/reconf-dry.txt"
+grep -q '^wrote: false' "$TMP/reconf-dry.txt"
+if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run --out "$TMP/dry-out.json" >/dev/null && [ -f "$TMP/dry-out.json" ]; then
+  echo "dry-run must not write output file" >&2; exit 1
+fi
+if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json >/dev/null 2>&1; then
+  echo "reconfigure without --out or --dry-run must fail" >&2; exit 1
+fi
+
 echo "== router plan diff + rollback (Sprint 2) =="
 "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/reconf-for-diff.json"
 "$ENXIO" router diff examples/router-inventory.json "$TMP/reconf-for-diff.json" | tee "$TMP/router-diff.txt"
@@ -119,6 +131,15 @@ grep -q '^verified: true' "$TMP/router-rollback.txt"
 "$ENXIO" router reconfigure "$TMP/reconf-for-diff.json" "$TMP/rollback.json" --out "$TMP/restored.json"
 "$ENXIO" router verify "$TMP/restored.json" | tee "$TMP/restored-verify.txt"
 grep -q "attestation: $(grep -o 'attestation: [0-9a-f]*' "$TMP/router1.txt" | head -1 | cut -d' ' -f2)" "$TMP/restored-verify.txt"
+
+echo "== provenance: reconfigure -> trace append -> trace export =="
+"$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run > "$TMP/prov-dry.txt"
+PROV_DIFF="$(grep '^diff_hash: ' "$TMP/prov-dry.txt" | cut -d' ' -f2)"
+"$ENXIO" trace append "$TMP/provenance.trace" --kind reconfigure --payload "$PROV_DIFF" > "$TMP/prov-append.txt"
+grep -q '^seq: 1' "$TMP/prov-append.txt"
+"$ENXIO" trace export "$TMP/provenance.trace" --json > "$TMP/prov-export.json"
+grep -q "\"payload\":\"$PROV_DIFF\"" "$TMP/prov-export.json"
+grep -q '"valid":true' "$TMP/prov-export.json"
 
 echo "== capsule =="
 "$ENXIO" capsule plan examples/capsule.json --check api.example.com | tee "$TMP/capsule-plan.txt"
