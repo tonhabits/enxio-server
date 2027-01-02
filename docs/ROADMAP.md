@@ -71,7 +71,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.16.0] `enxio router plan --json` canonical plan body + `plan_hash` — Q32.
 - [DONE v0.17.0] README CLI screenshot refreshed from the v0.16.0 archive (spec plan, router plan, audit --state-dir).
 - [DONE v0.17.1] OPE-25 fixed: README CLI screenshot alt text matches the refreshed image.
-- [NEXT] Capsule/connector work (Sprint 2/3): local loopback connector mock, vault ref checks.
+- [DONE v0.18.0] `enxio vault refs` credential-handle inventory with `refs_hash` (no secrets) — Q33.
+- [NEXT] Capsule/connector work (Sprint 2/3): local loopback connector mock, vault resolution checks.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

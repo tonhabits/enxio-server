@@ -62,6 +62,7 @@ USAGE:
   enxio bench [--count <n>] [--json]
   enxio audit <spec.json> <inventory.json> [--trace <file>] [--json]
   enxio audit --state-dir <dir> [--trace <file>] [--json]
+  enxio vault refs <file>... [--json]
   enxio daemon status --state-dir <dir>
   enxio vm list [--home <dir>]
   enxio vm install <dir> [--as <version>] [--force] [--home <dir>]
@@ -197,6 +198,15 @@ With --state-dir, reads <dir>/spec.json and <dir>/inventory.json and uses
 Exits 1 when the spec, inventory, or trace is invalid.
 ";
 
+pub const VAULT_HELP: &str = "\
+usage: enxio vault refs <file>... [--json]
+
+Scans one or more JSON manifests (specs, inventories, capsules) for vault:<name>
+credential handles and lists the unique handles with use counts and a refs_hash.
+Only handles are printed - no secret values are read, resolved, or written.
+Exits 1 on unreadable/invalid JSON or a malformed vault: handle.
+";
+
 fn subcommand_help(name: &str) -> Option<&'static str> {
     match name {
         "spec" => Some(SPEC_HELP),
@@ -207,6 +217,7 @@ fn subcommand_help(name: &str) -> Option<&'static str> {
         "vm" => Some(VM_HELP),
         "bench" => Some(BENCH_HELP),
         "audit" => Some(AUDIT_HELP),
+        "vault" => Some(VAULT_HELP),
         _ => None,
     }
 }
@@ -266,7 +277,7 @@ pub fn run_cli(args: &[String]) -> i32 {
                     return 0;
                 }
                 errln!(
-                    "error: unknown help topic {:?} (try: spec, capsule, router, trace, daemon, vm, bench)",
+                    "error: unknown help topic {:?} (try: spec, capsule, router, trace, daemon, vm, bench, audit, vault)",
                     argv[1]
                 );
                 return 2;
@@ -281,6 +292,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         "trace" => cmd_trace(&argv[1..]),
         "bench" => cmd_bench(&argv[1..]),
         "audit" => cmd_audit(&argv[1..]),
+        "vault" => cmd_vault(&argv[1..]),
         "daemon" => cmd_daemon(&argv[1..]),
         "vm" => cmd_vm(&argv[1..]),
         other => {
@@ -1556,6 +1568,115 @@ fn cmd_audit(args: &[String]) -> i32 {
     0
 }
 
+fn is_vault_handle(s: &str) -> bool {
+    match s.strip_prefix("vault:") {
+        Some(name) => {
+            !name.is_empty()
+                && name.len() <= 64
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' || c == '.')
+        }
+        None => false,
+    }
+}
+
+fn collect_vault_refs(v: &Value, uses: &mut BTreeMap<String, usize>, bad: &mut usize) {
+    match v {
+        Value::Str(s) => {
+            if s.starts_with("vault:") {
+                if is_vault_handle(s) {
+                    *uses.entry(s.clone()).or_insert(0) += 1;
+                } else {
+                    *bad += 1;
+                }
+            }
+        }
+        Value::Arr(items) => {
+            for it in items {
+                collect_vault_refs(it, uses, bad);
+            }
+        }
+        Value::Obj(map) => {
+            for val in map.values() {
+                collect_vault_refs(val, uses, bad);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn cmd_vault(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", VAULT_HELP);
+        return 0;
+    }
+    if args.is_empty() || args[0] != "refs" {
+        errln!("usage: enxio vault refs <file>... [--json]");
+        return 2;
+    }
+    let rest = &args[1..];
+    let json_out = rest.iter().any(|a| a == "--json");
+    let pos = positionals(rest, &[]);
+    if pos.is_empty() {
+        errln!("error: vault refs requires at least one JSON file");
+        return 2;
+    }
+    let mut uses: BTreeMap<String, usize> = BTreeMap::new();
+    for path in &pos {
+        let value = match read_json(path) {
+            Ok(v) => v,
+            Err(e) => {
+                errln!("error: {}", e);
+                return 1;
+            }
+        };
+        let mut bad = 0usize;
+        collect_vault_refs(&value, &mut uses, &mut bad);
+        if bad > 0 {
+            errln!(
+                "ERROR: {}: {} malformed vault reference(s) (hint: vault:<name> lowercase slug a-z0-9-_. up to 64 chars; never inline secrets)",
+                path, bad
+            );
+            return 1;
+        }
+    }
+    let refs_json: Vec<Value> = uses
+        .iter()
+        .map(|(name, count)| {
+            Value::obj(vec![
+                ("name", Value::Str(name.clone())),
+                ("uses", Value::Int(*count as i64)),
+            ])
+        })
+        .collect();
+    let body = Value::obj(vec![
+        ("files", Value::Int(pos.len() as i64)),
+        ("reality", Value::Str("REFERENCE CHECK (only vault: handles; no secrets read or printed)".to_string())),
+        ("refs", Value::Arr(refs_json)),
+        ("refs_count", Value::Int(uses.len() as i64)),
+    ]);
+    let refs_hash = sha256_hex(json::stringify(&body).as_bytes());
+    if json_out {
+        let mut pairs = match body {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("refs_hash".to_string(), Value::Str(refs_hash.clone())));
+        outln!("{}", json::stringify(&Value::Obj(pairs.into_iter().collect())));
+        return 0;
+    }
+    outln!("VAULT REFS");
+    outln!("files: {}", pos.len());
+    outln!("refs: {}", uses.len());
+    for (name, count) in &uses {
+        outln!("ref: {} uses={}", name, count);
+    }
+    outln!("reality: REFERENCE CHECK (only vault: handles; no secrets read or printed)");
+    outln!("refs_hash: {}", refs_hash);
+    0
+}
+
 fn cmd_bench(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print!("{}", BENCH_HELP);
@@ -2791,7 +2912,7 @@ mod tests {
 
     #[test]
     fn subcommand_help_cli() {
-        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench", "audit"] {
+        for cmd in ["spec", "capsule", "router", "trace", "daemon", "vm", "bench", "audit", "vault"] {
             assert_eq!(
                 run_cli(&[cmd.to_string(), "--help".to_string()]),
                 0,
@@ -2938,6 +3059,64 @@ mod tests {
                 bad.to_string_lossy().to_string(),
             ]),
             1
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vault_refs_cli() {
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let extra = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory-extra.json");
+        assert_eq!(
+            run_cli(&["vault".to_string(), "refs".to_string(), inv.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "refs".to_string(),
+                inv.to_string(),
+                extra.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["vault".to_string(), "refs".to_string(), inv.to_string(), "--json".to_string()]),
+            0
+        );
+        assert_eq!(run_cli(&["vault".to_string(), "refs".to_string()]), 2);
+        assert_eq!(run_cli(&["vault".to_string(), "bogus".to_string()]), 2);
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "refs".to_string(),
+                "/nonexistent-enxio-vault.json".to_string(),
+            ]),
+            1
+        );
+        let dir = std::env::temp_dir().join(format!("enxio-vault-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.json");
+        fs::write(&bad, r#"{"auth_ref":"vault:Bad Name!","other":"vault:"}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "refs".to_string(),
+                bad.to_string_lossy().to_string(),
+            ]),
+            1
+        );
+        let good = dir.join("good.json");
+        fs::write(&good, r#"{"a":"vault:sg-1","b":["vault:sg-1","vault:eu-1"],"c":"plain"}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "vault".to_string(),
+                "refs".to_string(),
+                good.to_string_lossy().to_string(),
+            ]),
+            0
         );
         let _ = fs::remove_dir_all(&dir);
     }

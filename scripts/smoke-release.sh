@@ -88,6 +88,12 @@ cp examples/router-inventory.json "$TMP/audit-state/inventory.json"
 ./enxio audit --state-dir "$TMP/audit-state" --json > "$TMP/audit-state.json"
 diff -u "$TMP/audit.json" "$TMP/audit-state.json"
 ./enxio audit --state-dir "$TMP/audit-state" | grep -q "^state_dir: "
+./enxio vault refs examples/router-inventory.json | tee "$TMP/vault-refs.txt" | grep -q "^refs_hash: "
+grep -q "^ref: vault:eu-1 uses=1" "$TMP/vault-refs.txt"
+grep -q "^ref: vault:sg-1 uses=1" "$TMP/vault-refs.txt"
+grep -q "^reality: REFERENCE CHECK" "$TMP/vault-refs.txt"
+./enxio vault refs examples/router-inventory.json --json | grep -q '"refs_hash"'
+./enxio vault refs --help | grep -q "^usage: enxio vault refs"
 
 echo "== daemon + app =="
 ./enxio-serverd --state-dir "$TMP/state" --ticks 2 --interval-ms 0
