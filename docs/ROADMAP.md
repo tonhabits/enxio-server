@@ -74,7 +74,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.18.0] `enxio vault refs` credential-handle inventory with `refs_hash` (no secrets) — Q33.
 - [DONE v0.19.0] `enxio capsule verify` materialized-capsule integrity check with `capsule_hash` — Q34.
 - [DONE v0.20.0] Connector trait + offline `MockLoopbackConnector`; `enxio router simulate` with `simulation_hash` — Q35.
-- [NEXT] Vault resolution checks / capsule execution hardening; refresh CLI screenshot with new commands.
+- [DONE v0.21.0] README CLI screenshot refreshed from the v0.20.0 archive (router simulate, vault refs, capsule verify, audit --state-dir).
+- [NEXT] Vault resolution checks / capsule execution hardening.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

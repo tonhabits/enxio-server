@@ -27,13 +27,14 @@ trails follow **LTC** (Local Trusted Core): secrets never enter manifests, logs,
 *Animated architecture of both visions and the deterministic core. Animated SVG version:
 [docs/assets/visions-architecture.svg](docs/assets/visions-architecture.svg).*
 
-![ENXIO-SERVER CLI — selfcheck, spec plan, router plan, router attest, router merge --trace, audit --state-dir](docs/assets/screenshot-cli.png)
+![ENXIO-SERVER CLI — selfcheck, spec plan, router simulate, vault refs, capsule materialize/verify, audit --state-dir](docs/assets/screenshot-cli.png)
 
-*CLI screenshot rendered from real `v0.16.0` release archive output: `selfcheck`,
-`spec plan` (deterministic provisioning plan, `executed: false`, `plan_hash`), `router plan`
-(descriptive connection plan, `executed=false`), `router attest`, `router merge --trace`
-(provenance `diff_hash` + trace seq/head), and `audit --state-dir` (cross-vision fleet report
-with `audit_hash` and verified `daemon.trace`).*
+*CLI screenshot rendered from real `v0.20.0` release archive output: `selfcheck`,
+`spec plan` (deterministic provisioning plan, `executed: false`, `plan_hash`),
+`router simulate` (offline mock connector, `executed: false`, `simulation_hash`),
+`vault refs` (credential handles only, `refs_hash`), `capsule materialize` + `capsule verify`
+(`fingerprint_ok: true`, audit chain `OK`, `capsule_hash`), and `audit --state-dir`
+(cross-vision fleet report with `audit_hash` and verified `daemon.trace`).*
 
 ![enxio-app terminal dashboard](docs/assets/screenshot-dashboard.png)
 
