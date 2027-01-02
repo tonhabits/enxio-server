@@ -269,6 +269,20 @@ fn flag_value(args: &[String], flag: &str) -> Option<String> {
     None
 }
 
+fn flag_values(args: &[String], flag: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == flag {
+            if let Some(v) = args.get(i + 1) {
+                out.push(v.clone());
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 fn positionals(args: &[String], skip_after: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -616,13 +630,13 @@ fn cmd_capsule(args: &[String]) -> i32 {
         "plan" => {
             let json_out = args.iter().any(|a| a == "--json");
             let mut checks: Vec<(String, bool)> = Vec::new();
-            let host_check = flag_value(&args[1..], "--check");
-            if let Some(host) = &host_check {
+            let hosts = flag_values(&args[1..], "--check");
+            for host in &hosts {
                 let allowed = spec.network_allowed(host);
                 checks.push((format!("host:{}", host), allowed));
             }
-            let mut port_check: Option<(u16, bool)> = None;
-            if let Some(port_raw) = flag_value(&args[1..], "--check-port") {
+            let mut port_results: Vec<(u16, bool)> = Vec::new();
+            for port_raw in flag_values(&args[1..], "--check-port") {
                 let port: u16 = match port_raw.parse() {
                     Ok(p) if p > 0 => p,
                     _ => {
@@ -632,7 +646,7 @@ fn cmd_capsule(args: &[String]) -> i32 {
                 };
                 let allowed = spec.port_allowed(port);
                 checks.push((format!("port:{}", port), allowed));
-                port_check = Some((port, allowed));
+                port_results.push((port, allowed));
             }
             if json_out {
                 outln!("{}", json::stringify(&capsule_plan_json(&spec, &checks)));
@@ -645,11 +659,11 @@ fn cmd_capsule(args: &[String]) -> i32 {
             outln!("egress_ports: {:?}", spec.egress_ports);
             outln!("limits: memory_mb={} disk_mb={} cpu_permille={}", spec.max_memory_mb, spec.max_disk_mb, spec.cpu_quota_permille);
             outln!("isolation: {}", enxio_capsule::ISOLATION_CLASS);
-            if let Some(host) = &host_check {
+            for host in &hosts {
                 let allowed = spec.network_allowed(host);
                 outln!("check {}: {}", host, if allowed { "ALLOW" } else { "DENY" });
             }
-            if let Some((port, allowed)) = port_check {
+            for (port, allowed) in port_results {
                 outln!("check-port {}: {}", port, if allowed { "ALLOW" } else { "DENY" });
             }
             let plan = capsule_plan_json(&spec, &checks);
@@ -3973,8 +3987,12 @@ mod tests {
                 cap.to_string(),
                 "--check".to_string(),
                 "api.example.com".to_string(),
+                "--check".to_string(),
+                "evil.example.com".to_string(),
                 "--check-port".to_string(),
                 "443".to_string(),
+                "--check-port".to_string(),
+                "80".to_string(),
                 "--json".to_string(),
             ]),
             0
