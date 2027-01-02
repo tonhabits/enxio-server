@@ -3,6 +3,16 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.10.1] - 2027-01-02
+
+### Changed
+
+- README fleet-view screenshot refreshed from the `v0.10.0` release archive
+  (`docs/assets/screenshot-gui-fleet.png`): now shows the direct-key footer and the live
+  status bar (`daemon=ok tick=3  trace=OK(3)`); caption updated to name the archive and
+  the footer.
+- Workspace version bumped to 0.10.1 (docs/assets-only increment).
+
 ## [0.10.0] - 2027-01-02
 
 ### Added
