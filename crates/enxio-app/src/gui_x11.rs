@@ -1,8 +1,8 @@
 //! Native X11 desktop window for enxio-app (zero external crates, links libX11).
 
 use super::{
-    cycle_font_scale, footer_line, log_line, next_page, next_theme, page_for_key, page_lines,
-    save_prefs, status_line, GuiOptions, UiPrefs,
+    cycle_font_scale, footer_line, log_line, next_page, next_theme, page_for_keysym,
+    page_lines, save_prefs, status_line, GuiOptions, UiPrefs,
 };
 use crate::icon_rgba::{ICON_H, ICON_RGBA, ICON_W};
 use enxio_core::VERSION;
@@ -466,8 +466,8 @@ pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
                                 lines = page_lines(state_dir, &page);
                                 dirty = true;
                             }
-                            0x6f | 0x4f | 0x66 | 0x46 | 0x68 | 0x48 => {
-                                if let Some(target) = page_for_key(ks as u8 as char) {
+                            0x6f | 0x4f | 0x66 | 0x46 | 0x61 | 0x41 | 0x68 | 0x48 => {
+                                if let Some(target) = page_for_keysym(ks as u64) {
                                     page = target.to_string();
                                     lines = page_lines(state_dir, &page);
                                     dirty = true;

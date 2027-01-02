@@ -3,6 +3,16 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.13.2] - 2027-01-02
+
+### Fixed
+
+- OPE-23: the `A` key did not switch to the audit view in the native GUI. The X11 keysym
+  dispatch lacked `0x61`/`0x41` and the Win32 virtual-key dispatch lacked `VK_A` (`0x41`).
+  Both backends now route through tested helpers — `page_for_keysym(ks)` (X11) and
+  `page_for_vk(vk)` (Win32) — instead of matching raw key codes inline, and the unit test
+  asserts O/F/A/H lower+upper keysyms and VK codes all agree with `page_for_key`.
+
 ## [0.13.1] - 2027-01-02
 
 ### Added
