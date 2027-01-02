@@ -183,6 +183,8 @@ target/debug/enxio spec plan examples/spec-100tb.json --json
 # Exodus Router inventory (Vision 1)
 target/debug/enxio router verify examples/router-inventory.json
 target/debug/enxio router plan examples/router-inventory.json
+# Same plan as canonical JSON (steps + health, executed=false, deterministic plan_hash)
+target/debug/enxio router plan examples/router-inventory.json --json
 target/debug/enxio router attest examples/router-inventory.json --out /tmp/att.json
 target/debug/enxio router check-attestation examples/router-inventory.json /tmp/att.json
 target/debug/enxio router diff examples/router-inventory.json examples/router-inventory-extra.json
