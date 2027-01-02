@@ -507,6 +507,62 @@ impl Inventory {
         }
         out
     }
+
+    /// Canonical descriptive plan body: connection steps + health report, all
+    /// `executed=false` and labelled SIMULATION.
+    pub fn plan_body(&self) -> Value {
+        let steps: Vec<Value> = self
+            .connection_plan()
+            .iter()
+            .map(|s| {
+                Value::obj(vec![
+                    ("action", Value::Str("connect".to_string())),
+                    ("auth_ref", Value::Str(s.auth_ref.clone())),
+                    ("executed", Value::Bool(false)),
+                    ("host", Value::Str(s.host.clone())),
+                    ("node_id", Value::Str(s.node_id.clone())),
+                    ("port", Value::Int(s.port as i64)),
+                    ("protocol", Value::Str(s.protocol.clone())),
+                    ("user", Value::Str(s.user.clone())),
+                ])
+            })
+            .collect();
+        let health: Vec<Value> = self
+            .health_report()
+            .iter()
+            .map(|h| {
+                Value::obj(vec![
+                    ("health_score", Value::Int(h.health_score as i64)),
+                    ("node_id", Value::Str(h.node_id.clone())),
+                    ("reality", Value::Str(h.reality.clone())),
+                    ("status", Value::Str(h.status.clone())),
+                ])
+            })
+            .collect();
+        Value::obj(vec![
+            ("attestation", Value::Str(self.attestation())),
+            ("claim_class", Value::Str("SIMULATION".to_string())),
+            ("executed", Value::Bool(false)),
+            ("health", Value::Arr(health)),
+            ("reality", Value::Str("SIMULATION (descriptive plan; nothing is executed)".to_string())),
+            ("steps", Value::Arr(steps)),
+        ])
+    }
+
+    /// SHA-256 of the canonical plan body.
+    pub fn plan_hash(&self) -> String {
+        sha256_hex(json::stringify(&self.plan_body()).as_bytes())
+    }
+
+    /// Plan body plus `plan_hash`, for `router plan --json`.
+    pub fn plan_json(&self) -> Value {
+        let mut pairs = match self.plan_body() {
+            Value::Obj(map) => map.into_iter().collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        pairs.push(("plan_hash".to_string(), Value::Str(self.plan_hash())));
+        Value::Obj(pairs.into_iter().collect())
+    }
 }
 
 /// Deterministic synthetic inventory for large-fleet benchmarks (Q19).
@@ -923,6 +979,29 @@ mod tests {
         let rb3 = Inventory::rollback_ops(&base, &changed_host);
         let restored3 = changed_host.reconfigure(&rb3).unwrap();
         assert_eq!(restored3.attestation(), base.attestation());
+    }
+
+    #[test]
+    fn plan_json_is_deterministic() {
+        let inv = Inventory::from_json(&json::parse(include_str!("../../../examples/router-inventory.json")).unwrap()).unwrap();
+        let a = inv.plan_json();
+        let b = inv.plan_json();
+        assert_eq!(a, b);
+        let hash = inv.plan_hash();
+        assert_eq!(hash.len(), 64);
+        assert_eq!(a.get("plan_hash").and_then(|x| x.as_str()), Some(hash.as_str()));
+        assert_eq!(a.get("executed").and_then(|x| x.as_bool()), Some(false));
+        assert_eq!(a.get("claim_class").and_then(|x| x.as_str()), Some("SIMULATION"));
+        assert_eq!(a.get("attestation").and_then(|x| x.as_str()), Some(inv.attestation().as_str()));
+        let steps = a.get("steps").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(steps.len(), inv.connection_plan().len());
+        assert!(steps.iter().all(|st| st.get("executed").and_then(|x| x.as_bool()) == Some(false)));
+        assert!(steps.iter().all(|st| st.get("auth_ref").and_then(|x| x.as_str()).map(|r| r.starts_with("vault:")).unwrap_or(false)));
+        let health = a.get("health").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(health.len(), inv.nodes.len());
+        let mut changed = inv.clone();
+        changed.nodes[0].host = "changed.example.com".to_string();
+        assert_ne!(hash, changed.plan_hash());
     }
 
     #[test]

@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.16.0] - 2027-01-02
+
+### Added
+
+- `enxio router plan <manifest> [--json]`: canonical JSON form of the Exodus Router descriptive
+  connection plan (`enxio_router::Inventory::plan_json`): connection steps (`action=connect`,
+  host/port/user/protocol/`auth_ref` vault handle, `executed=false`), health entries
+  (`health_score`/`status`/`reality`), `attestation`, `claim_class=SIMULATION`,
+  `reality=SIMULATION (descriptive plan; nothing is executed)`, and a deterministic
+  `plan_hash` (SHA-256 of the canonical plan body). Human `router plan` output is unchanged.
+
 ## [0.15.1] - 2027-01-02
 
 ### Fixed

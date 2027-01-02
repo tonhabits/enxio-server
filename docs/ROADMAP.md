@@ -68,6 +68,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.14.0] Audit-view screenshot in README (`docs/assets/screenshot-gui-audit.png`, live v0.13.2 capture).
 - [DONE v0.15.0] `enxio spec plan` deterministic descriptive provisioning plan (`executed=false`, `plan_hash`) — Q31.
 - [DONE v0.15.1] OPE-24 fixed (docs): `spec plan` missing file exit code documented as 1 (hint), 2 only for missing argument.
+- [DONE v0.16.0] `enxio router plan --json` canonical plan body + `plan_hash` — Q32.
 - [NEXT] Capsule/connector work (Sprint 2/3): local loopback connector mock, vault ref checks.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.

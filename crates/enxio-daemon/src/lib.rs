@@ -48,7 +48,7 @@ USAGE:
   enxio capsule plan <file> [--check <host>] [--check-port <port>]
   enxio capsule materialize <file> --root <dir>
   enxio router verify <manifest>
-  enxio router plan <manifest>
+  enxio router plan <manifest> [--json]
   enxio router merge <a> <b> --out <file> [--trace <file>]
   enxio router split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
   enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
@@ -109,7 +109,8 @@ pub const ROUTER_HELP: &str = "\
 usage: enxio router <subcommand> [args]
 
   verify <manifest>            validate an opt-in inventory (consent, vault: refs, no secrets)
-  plan <manifest>              descriptive connection plan (executed=false, nothing runs)
+  plan <manifest> [--json]     descriptive connection plan (executed=false, nothing runs;
+                               --json adds canonical steps/health + plan_hash)
   merge <a> <b> --out <file> [--trace <file>]
                                merge two inventories (duplicate ids must agree)
   split <manifest> --tag <tag> --out-dir <dir> [--trace <file>]
@@ -645,6 +646,10 @@ fn cmd_router(args: &[String]) -> i32 {
                 outln!("nodes: {}", inv.nodes.len());
                 outln!("attestation: {}", inv.attestation());
                 outln!("network_probe: none (no connections performed)");
+                return 0;
+            }
+            if rest.iter().any(|a| a == "--json") {
+                outln!("{}", json::stringify(&inv.plan_json()));
                 return 0;
             }
             outln!("ROUTER PLAN");
@@ -2188,6 +2193,39 @@ mod tests {
         assert_eq!(
             run_cli(&["trace".to_string(), "bogus".to_string(), f]),
             2
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_plan_json_cli() {
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        assert_eq!(
+            run_cli(&["router".to_string(), "plan".to_string(), inv.to_string()]),
+            0
+        );
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "plan".to_string(),
+                inv.to_string(),
+                "--json".to_string(),
+            ]),
+            0
+        );
+        assert_eq!(run_cli(&["router".to_string(), "plan".to_string()]), 2);
+        let dir = std::env::temp_dir().join(format!("enxio-router-plan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.json");
+        fs::write(&bad, r#"{"nodes":[]}"#).unwrap();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "plan".to_string(),
+                bad.to_string_lossy().to_string(),
+            ]),
+            1
         );
         let _ = fs::remove_dir_all(&dir);
     }

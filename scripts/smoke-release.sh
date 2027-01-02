@@ -45,6 +45,9 @@ grep -q "^reality: SIMULATION" "$TMP/plan.txt"
 ./enxio spec plan examples/spec-100tb.json --json | grep -q '"executed":false'
 ./enxio router verify examples/router-inventory.json
 ./enxio router plan examples/router-inventory.json | grep -q "executed=false"
+./enxio router plan examples/router-inventory.json --json | tee "$TMP/router-plan.json" | grep -q '"plan_hash"'
+grep -q '"executed":false' "$TMP/router-plan.json"
+grep -q '"claim_class":"SIMULATION"' "$TMP/router-plan.json"
 ./enxio router attest examples/router-inventory.json --out "$TMP/att.json" | grep -q "^reality: SIMULATION"
 ./enxio router check-attestation examples/router-inventory.json "$TMP/att.json" | grep -q "^ATTESTATION OK"
 ./enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run | grep -q "^wrote: false"
