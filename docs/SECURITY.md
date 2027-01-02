@@ -29,7 +29,7 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
 | Tampered audit/proof trace | SHA-256 hash chain verification | Implemented, tested |
 | Capsule reaching unlisted host | Default-deny allowlist, wildcard `*` forbidden | Implemented, tested (policy level) |
 | Malicious manifest input | Strict integer-only JSON parser, explicit validation errors | Implemented, tested |
-| Kernel-level isolation escape | Namespace/cgroup enforcement | **Not yet implemented**; directory+policy only in v0.1.0 |
+| Kernel-level isolation escape | Namespace/cgroup enforcement | **Partial (opt-in)**: `capsule run --net-none` uses a Linux user+net namespace via `unshare -rn` (probed first, honest failure); cgroup/mount/pid isolation is **not** implemented |
 | Supply chain | Zero external crate dependencies | Implemented |
 
 ## Honest disclosure
@@ -45,9 +45,13 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
   Windows also keeps `SystemRoot`/`ComSpec`/`PATHEXT`/`WINDIR`), after verifying capsule
   integrity and appending `exec-start`/`exec-exit` records to the hash-chained audit trace.
   It does **not** create kernel namespaces, cgroups, or network isolation: the default-deny
-  policy is declarative and every run prints `network_isolation: none` and
-  `reality: LOCAL EXECUTION`. Command arguments are never written to the audit payload
-  (only the program basename, spec id, and fingerprint).
+  policy is declarative and a default run prints `network_isolation: none` and
+  `reality: LOCAL EXECUTION`. With `--net-none` (Linux only, opt-in) the command is wrapped
+  in `unshare -rn --` after probing that user+net namespaces work; the run then prints
+  `network_isolation: linux user+net namespace via unshare -rn (loopback only; other
+  namespaces not isolated)` and records `isolation=net=none` in the audit `exec-start`
+  payload. Cgroups, mount, and PID namespaces are still not isolated. Command arguments are
+  never written to the audit payload (only the program basename, spec id, and fingerprint).
 - The native GUI (`enxio-app`) uses `unsafe` only for OS FFI calls (X11 on Linux, Win32/GDI
   on Windows) with no network access; it never executes external commands.
 - `enxio-launcher launch <app|cli|daemon>` spawns the selected binary directly from

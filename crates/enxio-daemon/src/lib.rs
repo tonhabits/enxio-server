@@ -16,7 +16,7 @@ macro_rules! errln {
     }};
 }
 
-use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, run_in_capsule, verify_materialized, CapsuleSpec};
+use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, run_in_capsule_with, verify_materialized, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
@@ -48,7 +48,7 @@ USAGE:
   enxio capsule plan <file> [--check <host>] [--check-port <port>] [--json]
   enxio capsule materialize <file> --root <dir>
   enxio capsule verify <dir> [--json]
-  enxio capsule run <dir> -- <command> [args...]
+  enxio capsule run <dir> [--net-none] -- <command> [args...]
   enxio router verify <manifest>
   enxio router plan <manifest> [--json]
   enxio router simulate <manifest> [--json]
@@ -112,11 +112,13 @@ usage: enxio capsule <subcommand> [args]
                                verify a materialized capsule: policy fingerprint, isolation class,
                                default-deny network policy, work dir, audit trace chain;
                                prints capsule_hash
-  run <capsule-dir> -- <command> [args...]
+  run <capsule-dir> [--net-none] -- <command> [args...]
                                execute a command in the capsule work dir with a scrubbed env
                                (PATH/HOME/TMPDIR + ENXIO_CAPSULE handles only) and hash-chained
                                exec-start/exec-exit audit records; exits with the child code;
-                               isolation is directory+policy only (no kernel namespaces)
+                               isolation is directory+policy only by default; --net-none (Linux,
+                               opt-in) wraps the command in a user+net namespace via
+                               `unshare -rn` (loopback only; probed first, honest failure)
 
 Example:
   enxio capsule plan examples/capsule.json --check api.example.com
@@ -771,14 +773,26 @@ fn cmd_capsule_run(rest: &[String]) -> i32 {
     let sep = match rest.iter().position(|a| a == "--") {
         Some(i) => i,
         None => {
-            errln!("error: capsule run requires <capsule-dir> -- <command> [args...]");
+            errln!("error: capsule run requires <capsule-dir> [--net-none] -- <command> [args...]");
             return 2;
         }
     };
     let before = &rest[..sep];
     let after = &rest[sep + 1..];
-    let dir = match before.iter().find(|a| !a.starts_with("--")) {
-        Some(d) => d.clone(),
+    let mut net_none = false;
+    let mut dir: Option<String> = None;
+    for a in before {
+        if a == "--net-none" {
+            net_none = true;
+        } else if a.starts_with("--") {
+            errln!("error: unknown capsule run flag {:?} (supported: --net-none)", a);
+            return 2;
+        } else if dir.is_none() {
+            dir = Some(a.clone());
+        }
+    }
+    let dir = match dir {
+        Some(d) => d,
         None => {
             errln!("error: capsule run requires <capsule-dir> before --");
             return 2;
@@ -790,7 +804,7 @@ fn cmd_capsule_run(rest: &[String]) -> i32 {
     }
     let program = after[0].clone();
     let cargs: Vec<String> = after[1..].to_vec();
-    match run_in_capsule(Path::new(&dir), &program, &cargs) {
+    match run_in_capsule_with(Path::new(&dir), &program, &cargs, net_none) {
         Ok((run, code)) => {
             outln!("CAPSULE RUN");
             outln!("root: {}", dir);
@@ -799,11 +813,15 @@ fn cmd_capsule_run(rest: &[String]) -> i32 {
             outln!("program: {}", run.program);
             outln!("cwd: {}", run.work_dir.display());
             outln!("env: scrubbed (PATH/HOME/TMPDIR + ENXIO_CAPSULE only)");
-            outln!("isolation: {}", enxio_capsule::ISOLATION_CLASS);
-            outln!("network_isolation: none (default-deny is declarative policy only; not kernel-enforced)");
+            outln!("isolation: {}", run.isolation);
+            outln!("network_isolation: {}", run.network_isolation);
             outln!("exit_code: {}", code);
             outln!("audit: OK records={} head={}", run.audit_records, run.audit_head);
-            outln!("reality: LOCAL EXECUTION (directory+scrubbed env; no kernel namespace isolation)");
+            if net_none {
+                outln!("reality: LOCAL EXECUTION (directory+scrubbed env; user+net namespace; no cgroup/mount/pid isolation)");
+            } else {
+                outln!("reality: LOCAL EXECUTION (directory+scrubbed env; no kernel namespace isolation)");
+            }
             code
         }
         Err(e) => {
@@ -4291,6 +4309,51 @@ mod tests {
             run_cli(&["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string(), "sh".to_string(), "-c".to_string(), "true".to_string()]),
             1
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capsule_run_net_none_cli() {
+        let cap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/capsule.json");
+        let root = std::env::temp_dir().join(format!("enxio-capsule-netnone-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let rs = root.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "materialize".to_string(), cap.to_string(), "--root".to_string(), rs]),
+            0
+        );
+        let value = read_json(cap).unwrap();
+        let spec = CapsuleSpec::from_json(&value).unwrap();
+        let cap_dir = root.join("capsules").join(spec.fingerprint());
+        let cd = cap_dir.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "run".to_string(), cd.clone(), "--bogus".to_string(), "--".to_string(), "sh".to_string(), "-c".to_string(), "true".to_string()]),
+            2
+        );
+        let mut args = vec!["capsule".to_string(), "run".to_string(), cd.clone(), "--net-none".to_string(), "--".to_string()];
+        #[cfg(target_os = "linux")]
+        {
+            args.extend(["sh", "-c", "echo net > net-marker.txt"].iter().map(|x| x.to_string()));
+            let probe = std::process::Command::new("unshare").args(["-rn", "--", "true"]).status();
+            let avail = matches!(probe, Ok(s) if s.success());
+            let rc = run_cli(&args);
+            if avail {
+                assert_eq!(rc, 0);
+                assert!(cap_dir.join("work").join("net-marker.txt").exists());
+                let trace = enxio_core::trace::ProofTrace::from_text(&fs::read_to_string(cap_dir.join("audit.trace")).unwrap()).unwrap();
+                assert_eq!(trace.records.len(), 3);
+                assert!(trace.records[1].payload.contains("isolation=net=none"));
+            } else {
+                assert_eq!(rc, 1);
+                let trace = enxio_core::trace::ProofTrace::from_text(&fs::read_to_string(cap_dir.join("audit.trace")).unwrap()).unwrap();
+                assert_eq!(trace.records.len(), 1);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            args.extend(["sh", "-c", "true"].iter().map(|x| x.to_string()));
+            assert_eq!(run_cli(&args), 1);
+        }
         let _ = fs::remove_dir_all(&root);
     }
 

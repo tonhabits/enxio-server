@@ -447,6 +447,13 @@ pub fn verify_materialized(cap_root: &Path) -> Result<CapsuleVerification, Strin
     Ok(v)
 }
 
+pub const NET_NONE_ISOLATION: &str =
+    "directory+policy + user+net namespace (unshare -rn; no cgroup/mount/pid isolation)";
+pub const NET_NONE_LABEL: &str =
+    "linux user+net namespace via unshare -rn (loopback only; other namespaces not isolated)";
+pub const NET_HOST_LABEL: &str =
+    "none (default-deny is declarative policy only; not kernel-enforced)";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapsuleRun {
     pub spec_id: String,
@@ -454,8 +461,21 @@ pub struct CapsuleRun {
     pub program: String,
     pub work_dir: PathBuf,
     pub exit_code: i32,
+    pub isolation: String,
+    pub network_isolation: String,
     pub audit_records: usize,
     pub audit_head: String,
+}
+
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        let cand = dir.join(name);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    None
 }
 
 /// Run a command inside a materialized capsule's `work/` directory with a scrubbed
@@ -467,6 +487,18 @@ pub fn run_in_capsule(
     program: &str,
     args: &[String],
 ) -> Result<(CapsuleRun, i32), String> {
+    run_in_capsule_with(cap_root, program, args, false)
+}
+
+/// Same as [`run_in_capsule`], with an opt-in Linux network namespace (`--net-none`,
+/// implemented via `unshare -rn`). When `net_none` is requested the capability is
+/// probed first; unavailable namespaces fail with a hint and nothing runs.
+pub fn run_in_capsule_with(
+    cap_root: &Path,
+    program: &str,
+    args: &[String],
+    net_none: bool,
+) -> Result<(CapsuleRun, i32), String> {
     let v = verify_materialized(cap_root)?;
     let work_dir = cap_root.join("work");
     let audit_path = cap_root.join("audit.trace");
@@ -474,16 +506,67 @@ pub fn run_in_capsule(
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| program.to_string());
-    append_audit(
-        &audit_path,
-        "exec-start",
-        &format!(
+    let unshare_path = if net_none {
+        #[cfg(target_os = "linux")]
+        {
+            let path = find_in_path("unshare").ok_or_else(|| {
+                "network namespace unavailable: `unshare` not found in PATH (hint: install util-linux or run without --net-none)"
+                    .to_string()
+            })?;
+            let probe = std::process::Command::new(&path)
+                .args(["-rn", "--", "true"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            match probe {
+                Ok(st) if st.success() => {}
+                Ok(_) => {
+                    return Err(
+                        "network namespace unavailable: `unshare -rn` failed (hint: unprivileged user namespaces are disabled on this kernel; run without --net-none)"
+                            .to_string(),
+                    )
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "network namespace unavailable: spawn unshare: {} (hint: install util-linux or run without --net-none)",
+                        e
+                    ))
+                }
+            }
+            Some(path)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            return Err(
+                "--net-none is only supported on Linux (hint: run without --net-none on this OS)"
+                    .to_string(),
+            );
+        }
+    } else {
+        None
+    };
+    let payload = if net_none {
+        format!(
+            "id={};program={};fingerprint={};isolation=net=none",
+            v.spec_id, prog_name, v.fingerprint
+        )
+    } else {
+        format!(
             "id={};program={};fingerprint={}",
             v.spec_id, prog_name, v.fingerprint
-        ),
-    )?;
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args).current_dir(&work_dir).env_clear();
+        )
+    };
+    append_audit(&audit_path, "exec-start", &payload)?;
+    let mut cmd = if let Some(up) = &unshare_path {
+        let mut c = std::process::Command::new(up);
+        c.arg("-rn").arg("--").arg(program).args(args);
+        c
+    } else {
+        let mut c = std::process::Command::new(program);
+        c.args(args);
+        c
+    };
+    cmd.current_dir(&work_dir).env_clear();
     if let Ok(path) = std::env::var("PATH") {
         cmd.env("PATH", path);
     }
@@ -520,6 +603,16 @@ pub fn run_in_capsule(
             program: prog_name,
             work_dir,
             exit_code: code,
+            isolation: if net_none {
+                NET_NONE_ISOLATION.to_string()
+            } else {
+                ISOLATION_CLASS.to_string()
+            },
+            network_isolation: if net_none {
+                NET_NONE_LABEL.to_string()
+            } else {
+                NET_HOST_LABEL.to_string()
+            },
             audit_records: trace.records.len(),
             audit_head: head,
         },
@@ -566,6 +659,8 @@ mod tests {
         std::env::remove_var("ENXIO_TEST_SECRET_LEAK");
         assert_eq!(code, 0);
         assert_eq!(run.exit_code, 0);
+        assert_eq!(run.network_isolation, NET_HOST_LABEL);
+        assert_eq!(run.isolation, ISOLATION_CLASS);
         assert!(inst.work_dir.join("marker.txt").exists());
         let env_text = fs::read_to_string(inst.work_dir.join("env.txt")).unwrap();
         assert!(env_text.contains("ENXIO_CAPSULE=router-sandbox"));
@@ -597,6 +692,48 @@ mod tests {
         assert_eq!(bad_code, 3);
         assert_eq!(bad.exit_code, 3);
         assert_eq!(bad.audit_records, 5);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn run_in_capsule_net_none_is_honest() {
+        let root = std::env::temp_dir().join(format!("enxio-capsule-netnone-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let inst = materialize(&sample(), &root).unwrap();
+        #[cfg(target_os = "linux")]
+        {
+            let probe = std::process::Command::new("unshare").args(["-rn", "--", "true"]).status();
+            let avail = matches!(probe, Ok(s) if s.success());
+            let res = run_in_capsule_with(
+                &inst.root,
+                "sh",
+                &["-c".to_string(), "echo net > net.txt".to_string()],
+                true,
+            );
+            if avail {
+                let (run, code) = res.unwrap();
+                assert_eq!(code, 0);
+                assert!(inst.work_dir.join("net.txt").exists());
+                assert_eq!(run.network_isolation, NET_NONE_LABEL);
+                assert_eq!(run.isolation, NET_NONE_ISOLATION);
+                assert_eq!(run.audit_records, 3);
+                let trace = ProofTrace::from_text(&fs::read_to_string(&inst.audit_path).unwrap()).unwrap();
+                assert!(trace.records[1].payload.contains("isolation=net=none"));
+                assert_eq!(trace.records[2].payload, "code=0");
+            } else {
+                let err = res.unwrap_err();
+                assert!(err.contains("network namespace unavailable"));
+                let trace = ProofTrace::from_text(&fs::read_to_string(&inst.audit_path).unwrap()).unwrap();
+                assert_eq!(trace.records.len(), 1);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let err = run_in_capsule_with(&inst.root, "sh", &[], true).unwrap_err();
+            assert!(err.contains("only supported on Linux"));
+            let trace = ProofTrace::from_text(&fs::read_to_string(&inst.audit_path).unwrap()).unwrap();
+            assert_eq!(trace.records.len(), 1);
+        }
         let _ = fs::remove_dir_all(&root);
     }
 

@@ -104,6 +104,16 @@ unset ENXIO_SECRET_SENTINEL
 if ./enxio capsule run "$CAPDIR" -- >/dev/null 2>&1; then
   echo "capsule run without a command must fail" >&2; exit 1
 fi
+if unshare -rn -- true >/dev/null 2>&1; then
+  ./enxio capsule run --net-none "$CAPDIR" -- sh -c 'echo net > net-marker.txt' > "$TMP/capsule-run-net.txt"
+  grep -q "^network_isolation: linux user+net namespace via unshare -rn" "$TMP/capsule-run-net.txt"
+  grep -q "^exit_code: 0" "$TMP/capsule-run-net.txt"
+  test -f "$CAPDIR/work/net-marker.txt"
+else
+  if ./enxio capsule run --net-none "$CAPDIR" -- sh -c true >/dev/null 2>&1; then
+    echo "capsule run --net-none must fail when user namespaces are unavailable" >&2; exit 1
+  fi
+fi
 ./enxio trace export "$AUDIT" --json | grep -q '"valid":true'
 ./enxio trace append "$TMP/smoke.trace" --kind smoke --payload 'release' | grep -q '^seq: 1'
 ./enxio trace verify "$TMP/smoke.trace" | grep -q '^records: 1'
