@@ -87,12 +87,12 @@ glyphs, keys and both visions listed, log/prefs paths.*
 
 ![ENXIO-SERVER desktop GUI — fleet view](docs/assets/screenshot-gui-fleet.png)
 
-*The **fleet view** (`--page fleet`; `Tab` now cycles overview → fleet → audit → help and
-`O`/`F`/`A`/`H` jump directly), captured from the `v0.10.0` release archive under Xvfb with `spec-100tb.json` +
-`router-inventory.json` in the state dir: spec/OS/claim class, capacity and 100 TB-capped
-quota, ports, `spec_hash`, `fleet_hash`, node counts by status, attestation, nodes with tags,
-the explicit `SIMULATION` reality line, and the live footer
-(`daemon=ok tick=3  trace=OK(3)`).*
+*The **fleet view** (`--page fleet`; `Tab` cycles overview → fleet → audit → help and
+`O`/`F`/`A`/`H` jump directly), captured from the `v0.22.0` release archive under Xvfb with
+`spec-100tb.json` + `router-inventory.json` in the state dir: spec/OS/claim class, capacity
+and 100 TB-capped quota, ports, `spec_hash`, `fleet_hash`, node counts by status,
+attestation, nodes with tags, the explicit `SIMULATION` reality line, and the live footer
+(`[O/F/A/H] Views` + `daemon=ok tick=3  trace=OK(3)`).*
 
 ![ENXIO-SERVER desktop GUI — audit view](docs/assets/screenshot-gui-audit.png)
 

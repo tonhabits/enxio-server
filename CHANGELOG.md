@@ -3,6 +3,16 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.23.0] - 2027-01-02
+
+### Changed
+
+- README fleet-view screenshot refreshed from the `v0.22.0` release archive
+  (`docs/assets/screenshot-gui-fleet.png`, 920x640, captured under Xvfb with `spec-100tb.json`
+  + `router-inventory.json` and a 3-tick daemon): now shows the current header
+  (`ENXIO-SERVER v0.22.0`, `view: fleet`) and the `[O/F/A/H] Views` footer with live status
+  `daemon=ok tick=3  trace=OK(3)`. Caption names the v0.22.0 archive. Docs/assets-only.
+
 ## [0.22.0] - 2027-01-02
 
 ### Added
