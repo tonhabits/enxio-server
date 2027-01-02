@@ -3,6 +3,15 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.15.1] - 2027-01-02
+
+### Fixed
+
+- OPE-24 (docs): CHANGELOG [0.15.0] and QUALITY Q31 said `spec plan` exits 2 for a missing
+  file; the actual behavior is exit 1 with a read hint (exit 2 is for a missing argument),
+  consistent with `spec show`/`spec validate` and the Q2 convention. Docs corrected; the CLI
+  unit test now also asserts rc=1 for a nonexistent spec path.
+
 ## [0.15.0] - 2027-01-02
 
 ### Added
@@ -13,7 +22,8 @@ and the project uses semantic versioning.
   `os-profile`, one `<mode>-port` step per declared port, and `claim-class` — each marked
   `executed=false`, plus `spec_hash` and a `plan_hash` (SHA-256 of the canonical plan body).
   Human output prints `PROVISION PLAN`, `executed: false`, steps, `reality: SIMULATION`, and
-  `plan_hash`; `--json` is canonical. Invalid spec exits 1; missing file exits 2.
+  `plan_hash`; `--json` is canonical. Invalid spec or unreadable/missing file exits 1
+  (with an actionable hint); missing argument exits 2.
 
 ## [0.14.0] - 2027-01-02
 
