@@ -39,6 +39,8 @@ echo "== spec / router / capsule =="
 ./enxio spec show examples/spec-100tb.json | grep -q "SIMULATION"
 ./enxio router verify examples/router-inventory.json
 ./enxio router plan examples/router-inventory.json | grep -q "executed=false"
+./enxio router attest examples/router-inventory.json --out "$TMP/att.json" | grep -q "^reality: SIMULATION"
+./enxio router check-attestation examples/router-inventory.json "$TMP/att.json" | grep -q "^ATTESTATION OK"
 ./enxio capsule plan examples/capsule.json --check api.example.com | grep -q "ALLOW"
 ./enxio capsule materialize examples/capsule.json --root "$TMP/caps"
 AUDIT="$(find "$TMP/caps" -name audit.trace | head -1)"
