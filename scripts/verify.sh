@@ -56,6 +56,25 @@ grep -q '"capacity"' "$TMP/spec-show.json"
 grep -q '"diff_hash"' "$TMP/spec-diff.json"
 "$ENXIO" spec quota examples/fleet-specs.json --json > "$TMP/spec-quota.json"
 grep -q '"fleet_hash"' "$TMP/spec-quota.json"
+echo "== spec validate fleet (v0.27.0) =="
+"$ENXIO" spec validate examples/fleet-specs.json | tee "$TMP/spec-validate-fleet.txt"
+grep -q '^SPEC OK' "$TMP/spec-validate-fleet.txt"
+grep -q '^specs: 2' "$TMP/spec-validate-fleet.txt"
+grep -q '^spec: edge-sg os=linux spec_hash=' "$TMP/spec-validate-fleet.txt"
+grep -q '^spec: edge-eu os=linux spec_hash=' "$TMP/spec-validate-fleet.txt"
+grep -q '^claim: SIMULATION' "$TMP/spec-validate-fleet.txt"
+"$ENXIO" spec validate examples/fleet-specs.json --json > "$TMP/spec-validate-fleet.json"
+grep -q '"valid":true' "$TMP/spec-validate-fleet.json"
+grep -q '"spec_count":2' "$TMP/spec-validate-fleet.json"
+grep -q '"claim_class":"SIMULATION"' "$TMP/spec-validate-fleet.json"
+grep -q '"name":"edge-sg"' "$TMP/spec-validate-fleet.json"
+if "$ENXIO" spec plan examples/fleet-specs.json > "$TMP/spec-plan-fleet.txt" 2>&1; then
+  echo "spec plan on a fleet manifest must fail with a hint" >&2; exit 1
+fi
+grep -q 'expects a single spec file' "$TMP/spec-plan-fleet.txt"
+if "$ENXIO" spec show examples/fleet-specs.json >/dev/null 2>&1; then
+  echo "spec show on a fleet manifest must fail with a hint" >&2; exit 1
+fi
 echo "== spec plan (v0.15.0) =="
 "$ENXIO" spec plan examples/spec-100tb.json > "$TMP/plan1.txt"
 "$ENXIO" spec plan examples/spec-100tb.json > "$TMP/plan2.txt"

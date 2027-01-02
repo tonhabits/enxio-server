@@ -178,6 +178,7 @@ target/debug/enxio help router
 # Engineered VPS spec (Vision 2)
 target/debug/enxio spec validate examples/spec-100tb.json
 target/debug/enxio spec show examples/spec-100tb.json
+target/debug/enxio spec validate examples/fleet-specs.json --json
 target/debug/enxio spec diff examples/spec-100tb.json examples/spec-small.json
 target/debug/enxio spec diff examples/spec-100tb.json examples/spec-small.json --json
 target/debug/enxio spec quota examples/fleet-specs.json
