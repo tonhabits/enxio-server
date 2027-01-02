@@ -3,6 +3,24 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.10.0] - 2027-01-02
+
+### Added
+
+- Dynamic GUI footer/status bar: `status_line(state_dir)` reports `daemon=<status> tick=<n>`
+  (or `daemon=absent`) and `trace=OK(<records>)` / `trace=INVALID` / `trace=PARSE_ERROR` /
+  `trace=none`; both X11 and Win32 draw `footer_line(status)` =
+  `[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit  |  <status>`
+  on every redraw (auto-refresh every 2 s, refresh key, page/theme changes). Status fields
+  are sanitized to printable ASCII.
+- Unit test covers absent state, live heartbeat + valid trace, footer composition and
+  tampered trace (`trace=PARSE_ERROR`).
+
+### Changed
+
+- README desktop section documents the live footer; workspace version bumped to 0.10.0;
+  QUALITY Q26 added (DONE), ROADMAP updated.
+
 ## [0.9.2] - 2027-01-02
 
 ### Changed

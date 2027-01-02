@@ -54,7 +54,8 @@ window behind it:
   `T` toggle dark/light theme, `+` / `-`
   change text size (small/normal/large), `R` refresh, `Q` / `Esc` quit. Theme and text size
   are saved to `~/.enxio/ui.json`. The dashboard auto-refreshes every 2 s and shows daemon
-  heartbeat, audit trace status, and both vision summaries; the **fleet view** reads
+  heartbeat, audit trace status, and both vision summaries; the footer shows a live status
+  (`daemon=ok tick=N  trace=OK(records)` or `daemon=absent  trace=none`); the **fleet view** reads
   `spec.json` + `inventory.json` from the state dir and shows capacity, quota (100 TB cap),
   ports, `spec_hash`, `fleet_hash`, node counts by status, attestation, and nodes with tags;
   the help view lists keys, vision summaries, tools, and log/prefs paths.
