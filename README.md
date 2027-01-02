@@ -74,6 +74,14 @@ with live daemon state (`enxio-serverd` heartbeat + inventory/spec hashes + audi
 from the `v0.6.2` release archive under Xvfb: high-contrast light palette, ASCII-only
 glyphs, keys and both visions listed, log/prefs paths.*
 
+![ENXIO-SERVER desktop GUI — fleet view](docs/assets/screenshot-gui-fleet.png)
+
+*The **fleet view** (`--page fleet`, `Tab` cycles overview → fleet → help), captured from
+the `v0.8.4` release archive under Xvfb with `spec-100tb.json` + `router-inventory.json` in
+the state dir: spec/OS/claim class, capacity and 100 TB-capped quota, ports, `spec_hash`,
+`fleet_hash`, node counts by status, attestation, nodes with tags, and the explicit
+`SIMULATION` reality line.*
+
 ## Version manager / launcher
 
 `enxio vm` (also available through `enxio-launcher`) selects, switches, and reinstalls

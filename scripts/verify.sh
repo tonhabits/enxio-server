@@ -231,13 +231,15 @@ fi
 grep -q '"keep":true' "$VHOME/data/user.json"
 
 echo "== README visual docs =="
-for asset in docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/screenshot-gui.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png; do
+for asset in docs/assets/visions-architecture.gif docs/assets/visions-architecture.svg docs/assets/screenshot-cli.png docs/assets/screenshot-dashboard.png docs/assets/screenshot-gui.png docs/assets/screenshot-gui-light.png docs/assets/screenshot-gui-fleet.png docs/assets/cli-demo.webm docs/assets/cli-demo.mp4 docs/assets/cli-demo-poster.png; do
   [ -s "$asset" ] || { echo "missing visual asset: $asset" >&2; exit 1; }
 done
 grep -q "docs/assets/visions-architecture.gif" README.md
 grep -q "docs/assets/screenshot-cli.png" README.md
 grep -q "docs/assets/screenshot-dashboard.png" README.md
 grep -q "docs/assets/screenshot-gui.png" README.md
+grep -q "docs/assets/screenshot-gui-light.png" README.md
+grep -q "docs/assets/screenshot-gui-fleet.png" README.md
 grep -q "docs/assets/cli-demo.webm" README.md
 gif_bytes=$(wc -c < docs/assets/visions-architecture.gif)
 [ "$gif_bytes" -le 5242880 ] || { echo "GIF exceeds 5 MB: $gif_bytes" >&2; exit 1; }
