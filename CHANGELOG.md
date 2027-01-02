@@ -3,6 +3,22 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.8.5] - 2027-01-02
+
+### Added
+
+- README visual tour: `docs/assets/screenshot-gui-fleet.png` — real X11 capture of
+  `enxio-app --page fleet` from the `v0.8.4` release archive with `spec-100tb.json` +
+  `router-inventory.json` in the state dir (capacity, 100 TB-capped quota, ports,
+  `spec_hash`, `fleet_hash`, node counts, attestation, nodes with tags, SIMULATION line).
+  Included in release archives via `docs/`.
+
+### Changed
+
+- `verify.sh` README visual asset list now covers `screenshot-gui-light.png` and
+  `screenshot-gui-fleet.png`.
+- Workspace version bumped to 0.8.5.
+
 ## [0.8.4] - 2027-01-02
 
 ### Added

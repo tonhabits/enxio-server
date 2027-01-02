@@ -81,7 +81,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.8.2 | Q15 berkala: riset domain 2027-01-02 (10 sumber publik 2026: hash drift, provenance, dry-run, rollback, higiene rahasia) | `docs/INSIGHTS-VPS.md` + keputusan siklus berikutnya |
 | v0.8.3 | Q23: `router reconfigure --dry-run` + alur provenance trace | tes CLI + verify.sh + smoke arsip |
 | v0.8.4 | Q24: `enxio-app` fleet view (`--page fleet`, Tab overview→fleet→help) | tes unit + verify.sh + smoke arsip |
-| v0.9.x (rencana) | Screenshot fleet view untuk README, penyempurnaan pengalaman desktop | capture + docs |
+| v0.8.5 | Screenshot fleet view di README (`docs/assets/screenshot-gui-fleet.png`, capture X11 v0.8.4) | capture nyata + smoke arsip |
+| v0.9.x (rencana) | Penyempurnaan pengalaman desktop (navigasi keyboard, status bar) | tes + capture |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
