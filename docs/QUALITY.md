@@ -44,6 +44,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q34 | Verifikasi capsule hasil materialize (fingerprint, default-deny, audit chain) | DONE | v0.19.0: `enxio capsule verify <capsule-dir> [--json]` — cek policy.json vs fingerprint dihitung ulang, isolation class, `network_default=deny`, work dir, audit.trace valid + record materialize untuk fingerprint; output `CAPSULE VERIFY` + `capsule_hash` SHA-256 body kanonik; policy/trace tamper atau dir hilang rc=1, argumen hilang rc=2; tes unit capsule + CLI `capsule_verify_cli` + verify.sh + smoke arsip |
 | Q35 | Antarmuka connector + simulasi mock offline deterministik (`router simulate`) | DONE | v0.20.0: trait `Connector` + `MockLoopbackConnector` di `enxio-router` (outcome `would-connect`/`skipped-retired`/`skipped-no-consent`/`blocked-no-vault-ref`, `executed=false`, `reality=SIMULATION`, tanpa aktivitas jaringan, nilai non-vault tidak digemakan); CLI `enxio router simulate <manifest> [--json]` + `simulation_hash` SHA-256 body kanonik; tes router `mock_connector_simulation_is_deterministic` + CLI `router_simulate_cli` + verify.sh + smoke arsip |
 | Q36 | Format vault file (0600) + resolusi referensi + redaksi (`vault init/check`) | DONE | v0.22.0: `enxio vault init <vault.json>` buat vault kosong mode 0600 (tolak overwrite); `enxio vault check <vault.json> <manifest>... [--json]` cek semua handle `vault:` ada & non-kosong, izin 0600 di Unix (terlalu terbuka → rc=1 hint chmod 600), laporan required/present/missing/unused + `check_hash`; nilai secret tidak pernah dicetak/di-hash/digemakan; tes CLI `vault_init_and_check_cli` + verify.sh (cek tidak ada bocoran nilai) + smoke arsip |
+| Q37 | Diagnosa kesehatan state dir satu perintah (`enxio doctor`) | DONE | v0.24.0: `enxio doctor [--state-dir <dir>] [--json]` — cek read-only heartbeat, spec.json, inventory.json, daemon.trace, audit_hash; file opsional hilang = warn, file invalid/dir hilang = fail rc=1; ringkasan ok/warn/fail + `doctor_hash` SHA-256 body kanonik; tes CLI `doctor_cli` + verify.sh (state sehat, kosong, tamper, dir hilang, arg hilang) + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -118,6 +119,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.21.0 | Screenshot CLI README di-refresh dari arsip v0.20.0 (`router simulate`, `vault refs`, `capsule verify`, `audit --state-dir`) + alt text sinkron | capture nyata + smoke arsip |
 | v0.22.0 | Q36: `enxio vault init/check` — vault file 0600, resolusi handle, redaksi nilai secret | tes CLI + verify.sh + smoke arsip |
 | v0.23.0 | Screenshot fleet README di-refresh dari arsip v0.22.0 (header v0.22.0, footer `[O/F/A/H]`, status live) | capture nyata + smoke arsip |
+| v0.24.0 | Q37: `enxio doctor` diagnosa state dir read-only + `doctor_hash` | tes CLI + verify.sh + smoke arsip |
 | v0.13.x (rencana) | Fitur lanjutan & screenshot audit view | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 

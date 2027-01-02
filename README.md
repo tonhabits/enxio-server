@@ -221,6 +221,8 @@ target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 
 target/debug/enxio daemon status --state-dir /tmp/enxio-state
 # One-command audit of a whole state dir (spec.json + inventory.json + daemon.trace)
 target/debug/enxio audit --state-dir /tmp/enxio-state --json
+# Read-only health check of a state dir (daemon, spec, inventory, trace, audit)
+target/debug/enxio doctor --state-dir /tmp/enxio-state
 
 # Vault handle inventory (lists vault:<name> refs only, never secret values)
 target/debug/enxio vault refs examples/router-inventory.json --json

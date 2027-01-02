@@ -140,6 +140,10 @@ grep -q "trace    : OK records=2 head=" "$TMP/app-audit.txt"
 APP_HASH="$(awk '/^audit    : /{print $3}' "$TMP/app-audit.txt")"
 [ -n "$APP_HASH" ] || { echo "app audit view missing audit_hash" >&2; exit 1; }
 grep -q "\"audit_hash\":\"$APP_HASH\"" "$TMP/audit-daemon.json"
+./enxio doctor --state-dir "$TMP/state" | tee "$TMP/doctor.txt" | grep -q "^summary: ok=5 warn=0 fail=0"
+grep -q "^ok: audit (audit_hash=" "$TMP/doctor.txt"
+grep -q "^doctor_hash: " "$TMP/doctor.txt"
+./enxio doctor --state-dir "$TMP/state" --json | grep -q '"doctor_hash"'
 
 echo "== desktop GUI smoke =="
 if command -v xvfb-run >/dev/null 2>&1; then
