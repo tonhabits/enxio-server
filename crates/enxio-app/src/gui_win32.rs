@@ -1,7 +1,7 @@
 //! Native Win32 desktop window for enxio-app (zero external crates, GDI + User32).
 
 use super::{
-    cycle_font_scale, footer_line, log_line, next_page, next_theme, page_for_key, page_lines,
+    cycle_font_scale, footer_line, log_line, next_page, next_theme, page_for_vk, page_lines,
     save_prefs, status_line, GuiOptions, UiPrefs,
 };
 use crate::icon_rgba::ICON_DIB;
@@ -314,8 +314,8 @@ unsafe fn apply_key(hwnd: HWND, vk: usize) {
                 refresh_lines(&mut st);
                 changed = true;
             }
-            0x4F | 0x46 | 0x48 => {
-                if let Some(target) = page_for_key(vk as u8 as char) {
+            0x4F | 0x46 | 0x41 | 0x48 => {
+                if let Some(target) = page_for_vk(vk) {
                     st.page = target.to_string();
                     refresh_lines(&mut st);
                     changed = true;

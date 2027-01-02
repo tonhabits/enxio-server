@@ -129,6 +129,28 @@ pub fn page_for_key(key: char) -> Option<&'static str> {
     }
 }
 
+/// Map an X11 keysym to a view name: O/o, F/f, A/a, H/h (OPE-23: dispatch is tested here).
+pub fn page_for_keysym(ks: u64) -> Option<&'static str> {
+    match ks {
+        0x6f | 0x4f => Some("overview"),
+        0x66 | 0x46 => Some("fleet"),
+        0x61 | 0x41 => Some("audit"),
+        0x68 | 0x48 => Some("help"),
+        _ => None,
+    }
+}
+
+/// Map a Windows virtual-key code to a view name: VK_O, VK_F, VK_A, VK_H.
+pub fn page_for_vk(vk: usize) -> Option<&'static str> {
+    match vk {
+        0x4F => Some("overview"),
+        0x46 => Some("fleet"),
+        0x41 => Some("audit"),
+        0x48 => Some("help"),
+        _ => None,
+    }
+}
+
 pub fn next_page(page: &str) -> String {
     match page {
         "overview" => "fleet".to_string(),
@@ -951,6 +973,20 @@ mod tests {
         assert_eq!(page_for_key('h'), Some("help"));
         assert_eq!(page_for_key('H'), Some("help"));
         assert_eq!(page_for_key('x'), None);
+        for (key, ks_lo, ks_hi, vk) in [
+            ('o', 0x6fu64, 0x4fu64, 0x4fusize),
+            ('f', 0x66, 0x46, 0x46),
+            ('a', 0x61, 0x41, 0x41),
+            ('h', 0x68, 0x48, 0x48),
+        ] {
+            let expected = page_for_key(key);
+            assert_eq!(expected, page_for_keysym(ks_lo), "x11 lower {}", key);
+            assert_eq!(expected, page_for_keysym(ks_hi), "x11 upper {}", key);
+            assert_eq!(expected, page_for_vk(vk), "win32 vk {}", key);
+        }
+        assert_eq!(page_for_keysym(0x20), None);
+        assert_eq!(page_for_keysym(0x78), None);
+        assert_eq!(page_for_vk(0x58), None);
         assert_eq!(next_page("overview"), "fleet");
         assert_eq!(next_page("fleet"), "audit");
         assert_eq!(next_page("audit"), "help");

@@ -64,6 +64,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.12.1] README CLI screenshot refreshed from the v0.12.0 archive.
 - [DONE v0.13.0] `enxio audit --state-dir <dir>` (auto `daemon.trace`) — Q29.
 - [DONE v0.13.1] Audit view in `enxio-app` (`--page audit`, `A` key, audit_hash matches CLI) — Q30.
+- [DONE v0.13.2] OPE-23 fixed: `A` key dispatch in X11 + Win32 via tested `page_for_keysym`/`page_for_vk`.
 - [NEXT] Screenshot audit view for README; optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
