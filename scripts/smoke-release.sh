@@ -68,6 +68,7 @@ echo "== daemon + app =="
 cp examples/spec-small.json "$TMP/state/spec.json"
 cp examples/router-inventory.json "$TMP/state/inventory.json"
 ./enxio-app --once --page fleet --state-dir "$TMP/state" | tee "$TMP/app-fleet.txt" | grep -q "ENXIO-SERVER - fleet view"
+./enxio-app --once --page help --state-dir "$TMP/state" | grep -q "ENXIO-SERVER - help & about"
 grep -q "claim=SIMULATION" "$TMP/app-fleet.txt"
 grep -q "inventory: 2 nodes" "$TMP/app-fleet.txt"
 

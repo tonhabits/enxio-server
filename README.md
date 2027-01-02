@@ -58,7 +58,8 @@ window behind it:
   the help view lists keys, vision summaries, tools, and log/prefs paths.
 - **Modes:** `enxio-app` (GUI when a display is available), `--gui`,
   `--theme dark|light`, `--font-scale 0|1|2`, `--page overview|fleet|help`,
-  `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame), `--tui`
+  `--gui-exit-after-ms <ms>` (smoke), `--once` (deterministic text frame; `--page fleet`
+  or `--page help` selects the view), `--tui`
   (interactive terminal), `--version`, `--help`.
 - **Icons:** `assets/icons/` — `enxio.ico` (16–256 px), `enxio-{32,64,128,256,512}.png`.
 - **Version manager:** `enxio vm` / `enxio-launcher` (see below) manages installed versions

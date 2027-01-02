@@ -3,6 +3,17 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.9.1] - 2027-01-02
+
+### Fixed
+
+- `enxio-app --once --page help` now prints the deterministic help text (same lines as the
+  GUI help view) instead of silently printing the overview frame (OPE-22 from verifier
+  HOME-16). `--once` supports `--page overview|fleet|help` via a shared `once_text` helper.
+- Tests: `once_text` covers help/fleet/overview output; `verify.sh` and `smoke-release.sh`
+  check `--once --page help` from the release archive.
+- Workspace version bumped to 0.9.1.
+
 ## [0.9.0] - 2027-01-02
 
 ### Added
