@@ -39,6 +39,10 @@ ENXIO-SERVER is an inventory and orchestration tool for **authorized** infrastru
   and must be implemented and verified before it is claimed.
 - v0.1.0 does **not** open network connections. Router connection plans are descriptive
   (`executed: false`). Live connectors will require explicit operator registration.
+- `enxio capsule capabilities [--json]` (v0.32.0) probes the local machine honestly:
+  directory+policy default class, env scrub available, whether `unshare -rn` actually works
+  (`net_none_available` + detail), and explicit `not implemented` for cgroups,
+  mount/PID namespaces, and Windows Job Objects.
 - `enxio capsule run <capsule-dir> -- <command> [args...]` (v0.28.0) executes a local
   process with cwd = capsule `work/` and a scrubbed environment (inherited `PATH`,
   `HOME`/`TMPDIR`/`TEMP`/`TMP` = `work/`, `ENXIO_CAPSULE`, `ENXIO_CAPSULE_FINGERPRINT`;

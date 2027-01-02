@@ -208,6 +208,8 @@ target/debug/enxio capsule verify /tmp/enxio-caps/capsules/<fingerprint> --json
 target/debug/enxio capsule run /tmp/enxio-caps/capsules/<fingerprint> -- sh -c 'echo hello > run.txt'
 # Opt-in Linux network namespace (user+net via unshare -rn; probed first, honest failure)
 target/debug/enxio capsule run /tmp/enxio-caps/capsules/<fingerprint> --net-none -- sh -c 'echo isolated'
+# Honest local isolation capability matrix (probe result + capabilities_hash)
+target/debug/enxio capsule capabilities --json
 
 # Large-fleet benchmark (Q19): 120 specs + 120 router nodes, deterministic hashes
 target/debug/enxio bench --count 120 --json

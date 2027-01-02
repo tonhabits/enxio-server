@@ -393,6 +393,31 @@ fi
 if "$ENXIO" capsule run "$TMP/no-such-capsule" -- sh -c true >/dev/null 2>&1; then
   echo "capsule run on missing dir must fail" >&2; exit 1
 fi
+echo "== capsule capabilities (v0.32.0) =="
+"$ENXIO" capsule capabilities > "$TMP/caps.txt"
+grep -q '^CAPSULE CAPABILITIES' "$TMP/caps.txt"
+grep -q '^os: ' "$TMP/caps.txt"
+grep -q '^env_scrub: available' "$TMP/caps.txt"
+grep -q '^cgroups: not implemented' "$TMP/caps.txt"
+grep -q '^mount_pid_namespaces: not implemented' "$TMP/caps.txt"
+grep -q '^windows_job_objects: not implemented' "$TMP/caps.txt"
+grep -q '^reality: CAPABILITY PROBE' "$TMP/caps.txt"
+grep -q '^capabilities_hash: ' "$TMP/caps.txt"
+"$ENXIO" capsule capabilities --json > "$TMP/caps1.json"
+"$ENXIO" capsule capabilities --json > "$TMP/caps2.json"
+diff -u "$TMP/caps1.json" "$TMP/caps2.json"
+grep -q '"env_scrub":true' "$TMP/caps1.json"
+grep -q '"cgroups":false' "$TMP/caps1.json"
+grep -q '"mount_pid_namespaces":false' "$TMP/caps1.json"
+grep -q '"windows_job_objects":false' "$TMP/caps1.json"
+grep -q '"capabilities_hash"' "$TMP/caps1.json"
+if unshare -rn -- true >/dev/null 2>&1; then
+  grep -q '"net_none_available":true' "$TMP/caps1.json"
+  grep -q '^net_none: available (unshare -rn probe OK)' "$TMP/caps.txt"
+else
+  grep -q '"net_none_available":false' "$TMP/caps1.json"
+fi
+
 echo "== capsule run --net-none (v0.31.0) =="
 if unshare -rn -- true >/dev/null 2>&1; then
   "$ENXIO" capsule run --net-none "$CAPDIR" -- sh -c 'echo net > net-marker.txt' > "$TMP/capsule-run-net.txt"

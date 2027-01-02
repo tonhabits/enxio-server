@@ -85,7 +85,8 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.29.0] Reject duplicate spec names in fleet manifests (`spec validate`, `spec quota`, `audit`) — Q41.
 - [DONE v0.30.0] README CLI screenshot refreshed from the v0.29.0 archive (fleet validate, capsule run, capsule verify, router simulate, doctor).
 - [DONE v0.31.0] Opt-in Linux user+net namespace for `capsule run --net-none` (`unshare -rn`, probed first, honest capability failure) — Q42.
-- [NEXT] cgroup/mount/pid namespace hardening and a machine-readable capsule capability matrix; further primary features.
+- [DONE v0.32.0] `capsule capabilities [--json]` machine-readable honest isolation capability matrix + `capabilities_hash` — Q43.
+- [NEXT] cgroup/mount/pid namespace hardening; further primary features.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

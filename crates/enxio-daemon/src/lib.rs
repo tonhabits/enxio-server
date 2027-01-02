@@ -16,7 +16,7 @@ macro_rules! errln {
     }};
 }
 
-use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, run_in_capsule_with, verify_materialized, CapsuleSpec};
+use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, probe_capabilities, run_in_capsule_with, verify_materialized, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
@@ -49,6 +49,7 @@ USAGE:
   enxio capsule materialize <file> --root <dir>
   enxio capsule verify <dir> [--json]
   enxio capsule run <dir> [--net-none] -- <command> [args...]
+  enxio capsule capabilities [--json]
   enxio router verify <manifest>
   enxio router plan <manifest> [--json]
   enxio router simulate <manifest> [--json]
@@ -119,6 +120,9 @@ usage: enxio capsule <subcommand> [args]
                                isolation is directory+policy only by default; --net-none (Linux,
                                opt-in) wraps the command in a user+net namespace via
                                `unshare -rn` (loopback only; probed first, honest failure)
+  capabilities [--json]        probe local isolation capabilities honestly (env scrub,
+                               Linux user+net namespace via `unshare -rn`, cgroups/mount/pid
+                               and Windows job objects not implemented); prints capabilities_hash
 
 Example:
   enxio capsule plan examples/capsule.json --check api.example.com
@@ -630,10 +634,20 @@ fn cmd_capsule(args: &[String]) -> i32 {
         return 0;
     }
     if args.is_empty() {
-        errln!("usage: enxio capsule <plan|materialize|verify|run> [args]");
+        errln!("usage: enxio capsule <plan|materialize|verify|run|capabilities> [args]");
         return 2;
     }
     let sub = args[0].as_str();
+    if sub == "capabilities" {
+        let json_out = args.iter().any(|a| a == "--json");
+        let caps = probe_capabilities();
+        if json_out {
+            outln!("{}", json::stringify(&caps.to_json()));
+        } else {
+            print!("{}", caps.render());
+        }
+        return 0;
+    }
     if sub == "run" {
         return cmd_capsule_run(&args[1..]);
     }
@@ -4310,6 +4324,15 @@ mod tests {
             1
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capsule_capabilities_cli() {
+        assert_eq!(run_cli(&["capsule".to_string(), "capabilities".to_string()]), 0);
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "capabilities".to_string(), "--json".to_string()]),
+            0
+        );
     }
 
     #[test]

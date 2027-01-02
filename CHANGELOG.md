@@ -3,6 +3,20 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.32.0] - 2027-01-02
+
+### Added
+
+- `enxio capsule capabilities [--json]`: honest local isolation capability probe
+  (`enxio_capsule::probe_capabilities`). Reports `os`, default `isolation` class,
+  `env_scrub` available, `net_none` availability with the real probe result
+  (`available (unshare -rn probe OK)` or `unavailable: <reason>`), and explicitly marks
+  `cgroups`, `mount_pid_namespaces`, and `windows_job_objects` as `not implemented`.
+  Deterministic canonical JSON plus `capabilities_hash` (SHA-256 of the body), human
+  output ends with `reality: CAPABILITY PROBE (local machine; no network, no secrets)`
+  and `capabilities_hash: …`. The `--net-none` probe logic is shared with
+  `capsule run` (`net_none_probe`).
+
 ## [0.31.0] - 2027-01-02
 
 ### Added
