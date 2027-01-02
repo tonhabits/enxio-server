@@ -1,7 +1,8 @@
 //! Native X11 desktop window for enxio-app (zero external crates, links libX11).
 
 use super::{
-    cycle_font_scale, log_line, next_page, next_theme, page_lines, save_prefs, GuiOptions, UiPrefs,
+    cycle_font_scale, log_line, next_page, next_theme, page_for_key, page_lines, save_prefs,
+    GuiOptions, UiPrefs,
 };
 use crate::icon_rgba::{ICON_H, ICON_RGBA, ICON_W};
 use enxio_core::VERSION;
@@ -303,7 +304,7 @@ impl Ctx {
         self.text(
             28,
             WIN_H as c_int - 24,
-            "[Tab] View   [T] Theme   [+/-] Text   [R] Refresh   [Q] Quit",
+            "[Tab] View  [O/F/H] Views  [T] Theme  [+/-] Text  [R] Refresh  [Q] Quit",
             c.dim,
             fid_small,
         );
@@ -464,6 +465,13 @@ pub fn run(state_dir: &Path, opts: &GuiOptions) -> Result<(), String> {
                                 page = next_page(&page);
                                 lines = page_lines(state_dir, &page);
                                 dirty = true;
+                            }
+                            0x6f | 0x4f | 0x66 | 0x46 | 0x68 | 0x48 => {
+                                if let Some(target) = page_for_key(ks as u8 as char) {
+                                    page = target.to_string();
+                                    lines = page_lines(state_dir, &page);
+                                    dirty = true;
+                                }
                             }
                             _ => {}
                         }

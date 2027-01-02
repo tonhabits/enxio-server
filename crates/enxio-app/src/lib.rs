@@ -45,9 +45,10 @@ MODES:
   --gui-exit-after-ms N   close the GUI window automatically after N ms (smoke tests)
   --theme dark|light      color theme (saved to ~/.enxio/ui.json when toggled with T)
   --font-scale 0|1|2      small / normal / large text (also +/- keys)
-  --page overview|fleet|help  initial view (Tab cycles overview -> fleet -> help)
+  --page overview|fleet|help  initial view (Tab cycles overview -> fleet -> help;
+                              keys O / F / H jump directly)
 
-KEYS (GUI): Tab view | T theme | +/- text size | R refresh | Q / Esc quit
+KEYS (GUI): Tab view | O/F/H overview/fleet/help | T theme | +/- text size | R refresh | Q / Esc quit
 
 Logs: ~/.enxio/logs/enxio-app.log (override home with ENXIO_HOME).
 ";
@@ -117,6 +118,16 @@ pub fn cycle_font_scale(scale: u32, delta: i32) -> u32 {
     (scale as i32 + delta).clamp(0, 2) as u32
 }
 
+/// Direct view shortcuts: O = overview, F = fleet, H = help (case-insensitive).
+pub fn page_for_key(key: char) -> Option<&'static str> {
+    match key.to_ascii_lowercase() {
+        'o' => Some("overview"),
+        'f' => Some("fleet"),
+        'h' => Some("help"),
+        _ => None,
+    }
+}
+
 pub fn next_page(page: &str) -> String {
     match page {
         "overview" => "fleet".to_string(),
@@ -129,6 +140,7 @@ pub fn help_lines() -> Vec<String> {
     vec![
         "ENXIO-SERVER - help & about".to_string(),
         "Keys : Tab switch view | T theme | +/- text size | R refresh | Q/Esc quit".to_string(),
+        "Jump : O overview | F fleet | H help (same as Tab cycle)".to_string(),
         "View : Tab cycles overview (daemon heartbeat + audit trace) -> fleet -> help".to_string(),
         "Fleet: spec.json + inventory.json in state dir -> capacity, quota, ports, nodes, attest".to_string(),
         "V1   : Exodus Router - opt-in VPS inventory, manifests, capsules".to_string(),
@@ -671,6 +683,11 @@ mod tests {
         assert_eq!(cycle_font_scale(1, 1), 2);
         assert_eq!(cycle_font_scale(2, 1), 2);
         assert_eq!(cycle_font_scale(0, -1), 0);
+        assert_eq!(page_for_key('o'), Some("overview"));
+        assert_eq!(page_for_key('F'), Some("fleet"));
+        assert_eq!(page_for_key('h'), Some("help"));
+        assert_eq!(page_for_key('H'), Some("help"));
+        assert_eq!(page_for_key('x'), None);
         assert_eq!(next_page("overview"), "fleet");
         assert_eq!(next_page("fleet"), "help");
         assert_eq!(next_page("help"), "overview");

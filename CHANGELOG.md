@@ -3,6 +3,21 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.9.0] - 2027-01-02
+
+### Added
+
+- Direct view shortcuts in the desktop GUI: `O` overview, `F` fleet, `H` help (case-insensitive
+  on X11, virtual-key codes on Win32) in addition to `Tab` cycling; shared
+  `page_for_key(char)` helper with unit tests.
+- Help view and footer advertise the shortcuts (`Jump : O overview | F fleet | H help`);
+  footer text updated on both X11 and Win32.
+
+### Changed
+
+- APP_USAGE and README keys section updated; workspace version bumped to 0.9.0; QUALITY Q25
+  added (DONE), ROADMAP updated.
+
 ## [0.8.5] - 2027-01-02
 
 ### Added
