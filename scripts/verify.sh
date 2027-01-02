@@ -143,10 +143,6 @@ grep -q '^trace: .* seq=2 head=' "$TMP/mut-rb.txt"
 "$ENXIO" trace export "$TMP/mut.trace" --json > "$TMP/mut-export.json"
 grep -q '"kind":"reconfigure"' "$TMP/mut-export.json"
 grep -q '"kind":"rollback"' "$TMP/mut-export.json"
-if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/should-not-exist.json" --trace "$TMP/tampered.trace" >/dev/null 2>&1; then
-  echo "reconfigure with tampered trace must fail" >&2; exit 1
-fi
-[ ! -f "$TMP/should-not-exist.json" ] || { echo "invalid trace must abort before writing" >&2; exit 1; }
 cp "$TMP/mut.trace" "$TMP/tampered.trace"
 sed -i 's/"kind":"reconfigure"/"kind":"tampered"/' "$TMP/tampered.trace"
 if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/should-not-exist.json" --trace "$TMP/tampered.trace" >/dev/null 2>&1; then
