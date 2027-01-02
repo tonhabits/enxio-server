@@ -447,6 +447,86 @@ pub fn verify_materialized(cap_root: &Path) -> Result<CapsuleVerification, Strin
     Ok(v)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapsuleRun {
+    pub spec_id: String,
+    pub fingerprint: String,
+    pub program: String,
+    pub work_dir: PathBuf,
+    pub exit_code: i32,
+    pub audit_records: usize,
+    pub audit_head: String,
+}
+
+/// Run a command inside a materialized capsule's `work/` directory with a scrubbed
+/// environment (PATH/HOME/TMPDIR + ENXIO_CAPSULE handles only) and hash-chained
+/// audit records (`exec-start`, `exec-exit`). Isolation is directory+policy only;
+/// no kernel namespaces or network enforcement are claimed.
+pub fn run_in_capsule(
+    cap_root: &Path,
+    program: &str,
+    args: &[String],
+) -> Result<(CapsuleRun, i32), String> {
+    let v = verify_materialized(cap_root)?;
+    let work_dir = cap_root.join("work");
+    let audit_path = cap_root.join("audit.trace");
+    let prog_name = Path::new(program)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| program.to_string());
+    append_audit(
+        &audit_path,
+        "exec-start",
+        &format!(
+            "id={};program={};fingerprint={}",
+            v.spec_id, prog_name, v.fingerprint
+        ),
+    )?;
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args).current_dir(&work_dir).env_clear();
+    if let Ok(path) = std::env::var("PATH") {
+        cmd.env("PATH", path);
+    }
+    #[cfg(windows)]
+    {
+        for key in ["SystemRoot", "ComSpec", "PATHEXT", "WINDIR"] {
+            if let Ok(val) = std::env::var(key) {
+                cmd.env(key, val);
+            }
+        }
+    }
+    cmd.env("HOME", &work_dir)
+        .env("TMPDIR", &work_dir)
+        .env("TEMP", &work_dir)
+        .env("TMP", &work_dir)
+        .env("ENXIO_CAPSULE", &v.spec_id)
+        .env("ENXIO_CAPSULE_FINGERPRINT", &v.fingerprint);
+    let status = match cmd.status() {
+        Ok(st) => st,
+        Err(e) => {
+            let _ = append_audit(&audit_path, "exec-error", "code=spawn-failed");
+            return Err(format!(
+                "spawn {} in capsule: {} (hint: check the program path and permissions)",
+                program, e
+            ));
+        }
+    };
+    let code = status.code().unwrap_or(1);
+    let (trace, head) = append_audit(&audit_path, "exec-exit", &format!("code={}", code))?;
+    Ok((
+        CapsuleRun {
+            spec_id: v.spec_id,
+            fingerprint: v.fingerprint,
+            program: prog_name,
+            work_dir,
+            exit_code: code,
+            audit_records: trace.records.len(),
+            audit_head: head,
+        },
+        code,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +541,63 @@ mod tests {
             max_disk_mb: 1024,
             cpu_quota_permille: 250,
         }
+    }
+
+    #[test]
+    fn run_in_capsule_executes_scrubbed_and_audits() {
+        let root = std::env::temp_dir().join(format!("enxio-capsule-run-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let inst = materialize(&sample(), &root).unwrap();
+        std::env::set_var("ENXIO_TEST_SECRET_LEAK", "must-not-pass");
+        #[cfg(unix)]
+        let (run, code) = run_in_capsule(
+            &inst.root,
+            "sh",
+            &["-c".to_string(), "echo hi > marker.txt; env > env.txt".to_string()],
+        )
+        .unwrap();
+        #[cfg(windows)]
+        let (run, code) = run_in_capsule(
+            &inst.root,
+            "cmd",
+            &["/C".to_string(), "echo hi> marker.txt & set > env.txt".to_string()],
+        )
+        .unwrap();
+        std::env::remove_var("ENXIO_TEST_SECRET_LEAK");
+        assert_eq!(code, 0);
+        assert_eq!(run.exit_code, 0);
+        assert!(inst.work_dir.join("marker.txt").exists());
+        let env_text = fs::read_to_string(inst.work_dir.join("env.txt")).unwrap();
+        assert!(env_text.contains("ENXIO_CAPSULE=router-sandbox"));
+        assert!(env_text.contains(&format!("ENXIO_CAPSULE_FINGERPRINT={}", inst.fingerprint)));
+        assert!(!env_text.contains("ENXIO_TEST_SECRET_LEAK"));
+        assert!(!env_text.contains("must-not-pass"));
+        assert_eq!(run.audit_records, 3);
+        let trace = ProofTrace::from_text(&fs::read_to_string(&inst.audit_path).unwrap()).unwrap();
+        trace.verify().unwrap();
+        assert_eq!(trace.records[1].kind, "exec-start");
+        assert_eq!(trace.records[2].kind, "exec-exit");
+        assert_eq!(trace.records[2].payload, "code=0");
+        let v = verify_materialized(&inst.root).unwrap();
+        assert_eq!(v.audit_records, 3);
+        #[cfg(unix)]
+        let (bad, bad_code) = run_in_capsule(
+            &inst.root,
+            "sh",
+            &["-c".to_string(), "exit 3".to_string()],
+        )
+        .unwrap();
+        #[cfg(windows)]
+        let (bad, bad_code) = run_in_capsule(
+            &inst.root,
+            "cmd",
+            &["/C".to_string(), "exit 3".to_string()],
+        )
+        .unwrap();
+        assert_eq!(bad_code, 3);
+        assert_eq!(bad.exit_code, 3);
+        assert_eq!(bad.audit_records, 5);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

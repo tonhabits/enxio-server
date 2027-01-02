@@ -87,6 +87,23 @@ sed -i 's/"materialize"/"tampered"/' "$TMP/capsule-bad/audit.trace"
 if ./enxio capsule verify "$TMP/capsule-bad" >/dev/null 2>&1; then
   echo "tampered capsule must fail verify" >&2; exit 1
 fi
+export ENXIO_SECRET_SENTINEL=do-not-pass
+./enxio capsule run "$CAPDIR" -- sh -c 'echo smoke > run.txt; env > env.txt' > "$TMP/capsule-run.txt"
+grep -q "^CAPSULE RUN" "$TMP/capsule-run.txt"
+grep -q "^exit_code: 0" "$TMP/capsule-run.txt"
+grep -q "^audit: OK records=3 head=" "$TMP/capsule-run.txt"
+grep -q "^reality: LOCAL EXECUTION" "$TMP/capsule-run.txt"
+grep -q "^network_isolation: none" "$TMP/capsule-run.txt"
+test -f "$CAPDIR/work/run.txt"
+grep -q "ENXIO_CAPSULE=router-sandbox" "$CAPDIR/work/env.txt"
+if grep -q "ENXIO_SECRET_SENTINEL" "$CAPDIR/work/env.txt"; then
+  echo "capsule run must scrub inherited env" >&2; exit 1
+fi
+unset ENXIO_SECRET_SENTINEL
+./enxio capsule verify "$CAPDIR" | tee "$TMP/capsule-verify-run.txt" | grep -q "^audit: OK records=3 head="
+if ./enxio capsule run "$CAPDIR" -- >/dev/null 2>&1; then
+  echo "capsule run without a command must fail" >&2; exit 1
+fi
 ./enxio trace export "$AUDIT" --json | grep -q '"valid":true'
 ./enxio trace append "$TMP/smoke.trace" --kind smoke --payload 'release' | grep -q '^seq: 1'
 ./enxio trace verify "$TMP/smoke.trace" | grep -q '^records: 1'

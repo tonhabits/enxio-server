@@ -16,7 +16,7 @@ macro_rules! errln {
     }};
 }
 
-use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, verify_materialized, CapsuleSpec};
+use enxio_capsule::{append_audit, materialize, plan_json as capsule_plan_json, run_in_capsule, verify_materialized, CapsuleSpec};
 use enxio_core::json::{self, Value};
 use enxio_core::sha256::sha256_hex;
 use enxio_core::spec::{
@@ -48,6 +48,7 @@ USAGE:
   enxio capsule plan <file> [--check <host>] [--check-port <port>] [--json]
   enxio capsule materialize <file> --root <dir>
   enxio capsule verify <dir> [--json]
+  enxio capsule run <dir> -- <command> [args...]
   enxio router verify <manifest>
   enxio router plan <manifest> [--json]
   enxio router simulate <manifest> [--json]
@@ -111,6 +112,11 @@ usage: enxio capsule <subcommand> [args]
                                verify a materialized capsule: policy fingerprint, isolation class,
                                default-deny network policy, work dir, audit trace chain;
                                prints capsule_hash
+  run <capsule-dir> -- <command> [args...]
+                               execute a command in the capsule work dir with a scrubbed env
+                               (PATH/HOME/TMPDIR + ENXIO_CAPSULE handles only) and hash-chained
+                               exec-start/exec-exit audit records; exits with the child code;
+                               isolation is directory+policy only (no kernel namespaces)
 
 Example:
   enxio capsule plan examples/capsule.json --check api.example.com
@@ -622,10 +628,13 @@ fn cmd_capsule(args: &[String]) -> i32 {
         return 0;
     }
     if args.is_empty() {
-        errln!("usage: enxio capsule <plan|materialize> <file> [--check host] [--root dir]");
+        errln!("usage: enxio capsule <plan|materialize|verify|run> [args]");
         return 2;
     }
     let sub = args[0].as_str();
+    if sub == "run" {
+        return cmd_capsule_run(&args[1..]);
+    }
     if sub == "verify" {
         let rest = &args[1..];
         let json_out = rest.iter().any(|a| a == "--json");
@@ -754,6 +763,52 @@ fn cmd_capsule(args: &[String]) -> i32 {
         other => {
             errln!("error: unknown capsule subcommand {:?}", other);
             2
+        }
+    }
+}
+
+fn cmd_capsule_run(rest: &[String]) -> i32 {
+    let sep = match rest.iter().position(|a| a == "--") {
+        Some(i) => i,
+        None => {
+            errln!("error: capsule run requires <capsule-dir> -- <command> [args...]");
+            return 2;
+        }
+    };
+    let before = &rest[..sep];
+    let after = &rest[sep + 1..];
+    let dir = match before.iter().find(|a| !a.starts_with("--")) {
+        Some(d) => d.clone(),
+        None => {
+            errln!("error: capsule run requires <capsule-dir> before --");
+            return 2;
+        }
+    };
+    if after.is_empty() {
+        errln!("error: capsule run requires a command after --");
+        return 2;
+    }
+    let program = after[0].clone();
+    let cargs: Vec<String> = after[1..].to_vec();
+    match run_in_capsule(Path::new(&dir), &program, &cargs) {
+        Ok((run, code)) => {
+            outln!("CAPSULE RUN");
+            outln!("root: {}", dir);
+            outln!("id: {}", run.spec_id);
+            outln!("fingerprint: {}", run.fingerprint);
+            outln!("program: {}", run.program);
+            outln!("cwd: {}", run.work_dir.display());
+            outln!("env: scrubbed (PATH/HOME/TMPDIR + ENXIO_CAPSULE only)");
+            outln!("isolation: {}", enxio_capsule::ISOLATION_CLASS);
+            outln!("network_isolation: none (default-deny is declarative policy only; not kernel-enforced)");
+            outln!("exit_code: {}", code);
+            outln!("audit: OK records={} head={}", run.audit_records, run.audit_head);
+            outln!("reality: LOCAL EXECUTION (directory+scrubbed env; no kernel namespace isolation)");
+            code
+        }
+        Err(e) => {
+            errln!("error: {}", e);
+            1
         }
     }
 }
@@ -4172,6 +4227,68 @@ mod tests {
         fs::write(&policy_path, policy.replacen("\"network_default\":\"deny\"", "\"network_default\":\"allow\"", 1)).unwrap();
         assert_eq!(
             run_cli(&["capsule".to_string(), "verify".to_string(), cd.clone()]),
+            1
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn capsule_run_cli() {
+        let cap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/capsule.json");
+        let root = std::env::temp_dir().join(format!("enxio-capsule-run-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let rs = root.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "capsule".to_string(),
+                "materialize".to_string(),
+                cap.to_string(),
+                "--root".to_string(),
+                rs.clone(),
+            ]),
+            0
+        );
+        let value = read_json(cap).unwrap();
+        let spec = CapsuleSpec::from_json(&value).unwrap();
+        let cap_dir = root.join("capsules").join(spec.fingerprint());
+        let cd = cap_dir.to_string_lossy().to_string();
+        std::env::set_var("ENXIO_TEST_SECRET_LEAK", "must-not-pass");
+        let mut args = vec!["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string()];
+        #[cfg(unix)]
+        args.extend(["sh", "-c", "echo hi > marker.txt; env > env.txt"].iter().map(|x| x.to_string()));
+        #[cfg(windows)]
+        args.extend(["cmd", "/C", "echo hi> marker.txt & set > env.txt"].iter().map(|x| x.to_string()));
+        let rc = run_cli(&args);
+        std::env::remove_var("ENXIO_TEST_SECRET_LEAK");
+        assert_eq!(rc, 0);
+        let work = cap_dir.join("work");
+        assert!(work.join("marker.txt").exists());
+        let env_text = fs::read_to_string(work.join("env.txt")).unwrap();
+        assert!(env_text.contains("ENXIO_CAPSULE=router-sandbox"));
+        assert!(!env_text.contains("ENXIO_TEST_SECRET_LEAK"));
+        assert!(!env_text.contains("must-not-pass"));
+        let trace = enxio_core::trace::ProofTrace::from_text(&fs::read_to_string(cap_dir.join("audit.trace")).unwrap()).unwrap();
+        assert_eq!(trace.records.len(), 3);
+        assert_eq!(trace.records[1].kind, "exec-start");
+        assert_eq!(trace.records[2].kind, "exec-exit");
+        assert_eq!(run_cli(&["capsule".to_string(), "verify".to_string(), cd.clone()]), 0);
+        #[cfg(unix)]
+        let exit_args = vec!["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string(), "sh".to_string(), "-c".to_string(), "exit 3".to_string()];
+        #[cfg(windows)]
+        let exit_args = vec!["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string(), "cmd".to_string(), "/C".to_string(), "exit 3".to_string()];
+        assert_eq!(run_cli(&exit_args), 3);
+        assert_eq!(run_cli(&["capsule".to_string(), "run".to_string(), cd.clone()]), 2);
+        assert_eq!(run_cli(&["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string()]), 2);
+        assert_eq!(run_cli(&["capsule".to_string(), "run".to_string(), "--".to_string(), "sh".to_string(), "-c".to_string(), "true".to_string()]), 2);
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "run".to_string(), root.join("nope").to_string_lossy().to_string(), "--".to_string(), "sh".to_string(), "-c".to_string(), "true".to_string()]),
+            1
+        );
+        let audit = cap_dir.join("audit.trace");
+        let good = fs::read_to_string(&audit).unwrap();
+        fs::write(&audit, good.replacen("materialize", "tampered", 1)).unwrap();
+        assert_eq!(
+            run_cli(&["capsule".to_string(), "run".to_string(), cd.clone(), "--".to_string(), "sh".to_string(), "-c".to_string(), "true".to_string()]),
             1
         );
         let _ = fs::remove_dir_all(&root);
