@@ -3,6 +3,28 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.11.0] - 2027-01-02
+
+### Added
+
+- Built-in mutation provenance: `enxio router reconfigure <manifest> <ops.json> --out <file>
+  --trace <file>` appends a `reconfigure` record (payload = the plan `diff_hash`) to a proof
+  trace after the output is written, and `enxio router rollback <from> <to> --out <ops.json>
+  --trace <file>` appends a `rollback` record (payload = revert `diff_hash`). Both print
+  `diff_hash` and `trace: <path> seq=<n> head=<hash>`.
+- Trace safety: an existing trace is verified before anything is written — an invalid or
+  tampered chain aborts with rc=1 and no output file; trace writes are atomic (tmp + rename).
+  `--dry-run` never writes the trace (`trace: skipped (dry-run)`); `--trace` without a value
+  is a usage error (rc=2).
+- CLI test covers reconfigure/rollback with `--trace` (seq 1/2, kinds, verify OK), dry-run
+  not writing the trace, and tampered trace aborting before output. `verify.sh` and
+  `smoke-release.sh` cover the flow from the release archive.
+
+### Changed
+
+- ROUTER_HELP and root USAGE list `--trace`; workspace version bumped to 0.11.0; QUALITY
+  Q27 added (DONE), ROADMAP and README updated.
+
 ## [0.10.1] - 2027-01-02
 
 ### Changed

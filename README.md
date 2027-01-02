@@ -174,6 +174,7 @@ target/debug/enxio router check-attestation examples/router-inventory.json /tmp/
 target/debug/enxio router diff examples/router-inventory.json examples/router-inventory-extra.json
 target/debug/enxio router rollback examples/router-inventory.json examples/router-inventory-extra.json --out /tmp/rollback.json
 target/debug/enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run
+target/debug/enxio router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out /tmp/changed.json --trace /tmp/review.trace
 
 # Capsule (isolated virtual env)
 target/debug/enxio capsule plan examples/capsule.json --check api.example.com

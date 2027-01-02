@@ -50,11 +50,11 @@ USAGE:
   enxio router plan <manifest>
   enxio router merge <a> <b> --out <file>
   enxio router split <manifest> --tag <tag> --out-dir <dir>
-  enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run]
+  enxio router reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
   enxio router attest <manifest> [--out <file>] [--nonce <text>]
   enxio router check-attestation <manifest> <record.json>
   enxio router diff <from> <to> [--json]
-  enxio router rollback <from> <to> --out <ops.json>
+  enxio router rollback <from> <to> --out <ops.json> [--trace <file>]
   enxio trace verify <file>
   enxio trace export <file> [--json]
   enxio trace append <file> --kind <kind> --payload <payload>
@@ -108,18 +108,21 @@ usage: enxio router <subcommand> [args]
   merge <a> <b> --out <file>   merge two inventories (duplicate ids must agree)
   split <manifest> --tag <tag> --out-dir <dir>
                                split nodes by tag into in/out inventories
-  reconfigure <manifest> <ops.json> [--out <file>] [--dry-run]
+  reconfigure <manifest> <ops.json> [--out <file>] [--dry-run] [--trace <file>]
                                apply add/remove/retag operations deterministically;
-                               --dry-run prints the diff + result attestation without writing
+                               --dry-run prints the diff + result attestation without writing;
+                               --trace appends a reconfigure record (payload = diff_hash)
+                               to a proof trace after the output is written
   attest <manifest> [--out <file>] [--nonce <text>]
                                build an offline attestation/challenge record (manifest
                                hash + opt-in counts; no network probe performed)
   check-attestation <manifest> <record.json>
                                verify a recorded attestation against the current manifest
   diff <from> <to> [--json]    deterministic plan diff: added/removed nodes + field changes
-  rollback <from> <to> --out <ops.json>
+  rollback <from> <to> --out <ops.json> [--trace <file>]
                                write reconfigure ops that turn <to> back into <from>
-                               (verified by re-applying them before writing)
+                               (verified by re-applying them before writing; --trace
+                               appends a rollback record with the revert diff_hash)
 
 Example:
   enxio router verify examples/router-inventory.json
@@ -884,7 +887,7 @@ fn cmd_router(args: &[String]) -> i32 {
             0
         }
         "rollback" => {
-            let pos = positionals(rest, &["--out"]);
+            let pos = positionals(rest, &["--out", "--trace"]);
             if pos.len() < 2 {
                 errln!("error: rollback requires <from> <to> --out <ops.json>");
                 return 2;
@@ -896,6 +899,11 @@ fn cmd_router(args: &[String]) -> i32 {
                     return 2;
                 }
             };
+            let trace_target = flag_value(rest, "--trace");
+            if rest.iter().any(|a| a == "--trace") && trace_target.is_none() {
+                errln!("error: --trace requires a file path");
+                return 2;
+            }
             let from = match load_inventory(&pos[0]) {
                 Ok(i) => i,
                 Err(e) => {
@@ -931,6 +939,12 @@ fn cmd_router(args: &[String]) -> i32 {
                 errln!("error: rollback manifest does not reproduce the target inventory (hint: report this as a bug with both manifests)");
                 return 1;
             }
+            if let Some(tp) = &trace_target {
+                if let Err(e) = validate_trace_target(tp) {
+                    errln!("error: {} (nothing written)", e);
+                    return 1;
+                }
+            }
             let doc = Value::obj(vec![(
                 "ops",
                 Value::Arr(ops.iter().map(|o| o.to_json()).collect()),
@@ -945,16 +959,34 @@ fn cmd_router(args: &[String]) -> i32 {
             outln!("ops: {}", ops.len());
             outln!("verified: true (ops re-applied to <to> reproduce <from>)");
             outln!("out: {}", out);
+            if let Some(tp) = &trace_target {
+                let diff = to.diff(&from);
+                match append_provenance(tp, "rollback", &diff.diff_hash) {
+                    Ok((seq, head)) => {
+                        outln!("diff_hash: {}", diff.diff_hash);
+                        outln!("trace: {} seq={} head={}", tp, seq, head);
+                    }
+                    Err(e) => {
+                        errln!("error: {}", e);
+                        return 1;
+                    }
+                }
+            }
             0
         }
         "reconfigure" => {
-            let pos = positionals(rest, &["--out"]);
+            let pos = positionals(rest, &["--out", "--trace"]);
             if pos.len() < 2 {
                 errln!("error: reconfigure requires <manifest> <ops.json>");
                 return 2;
             }
             let dry_run = rest.iter().any(|a| a == "--dry-run");
             let out = flag_value(rest, "--out");
+            let trace_target = flag_value(rest, "--trace");
+            if rest.iter().any(|a| a == "--trace") && trace_target.is_none() {
+                errln!("error: --trace requires a file path");
+                return 2;
+            }
             if out.is_none() && !dry_run {
                 errln!("error: reconfigure requires --out <file> (or --dry-run to preview)");
                 return 2;
@@ -1012,7 +1044,16 @@ fn cmd_router(args: &[String]) -> i32 {
                         }
                         outln!("diff_hash: {}", diff.diff_hash);
                         outln!("wrote: false");
+                        if trace_target.is_some() {
+                            outln!("trace: skipped (dry-run)");
+                        }
                         return 0;
+                    }
+                    if let Some(tp) = &trace_target {
+                        if let Err(e) = validate_trace_target(tp) {
+                            errln!("error: {} (nothing written)", e);
+                            return 1;
+                        }
                     }
                     let out = out.unwrap();
                     match fs::write(&out, format!("{}\n", changed.canonical_json())) {
@@ -1022,6 +1063,19 @@ fn cmd_router(args: &[String]) -> i32 {
                             outln!("nodes: {}", changed.nodes.len());
                             outln!("attestation: {}", changed.attestation());
                             outln!("out: {}", out);
+                            if let Some(tp) = &trace_target {
+                                let diff = inv.diff(&changed);
+                                match append_provenance(tp, "reconfigure", &diff.diff_hash) {
+                                    Ok((seq, head)) => {
+                                        outln!("diff_hash: {}", diff.diff_hash);
+                                        outln!("trace: {} seq={} head={}", tp, seq, head);
+                                    }
+                                    Err(e) => {
+                                        errln!("error: {}", e);
+                                        return 1;
+                                    }
+                                }
+                            }
                             0
                         }
                         Err(e) => {
@@ -1041,6 +1095,38 @@ fn cmd_router(args: &[String]) -> i32 {
             2
         }
     }
+}
+
+fn validate_trace_target(trace_path: &str) -> Result<(), String> {
+    if !Path::new(trace_path).exists() {
+        return Ok(());
+    }
+    let text = fs::read_to_string(trace_path)
+        .map_err(|e| format!("read {}: {}", trace_path, e))?;
+    let trace = ProofTrace::from_text(&text)
+        .map_err(|e| format!("trace {}: {}", trace_path, e))?;
+    trace
+        .verify()
+        .map_err(|e| format!("trace {} is invalid: {} (hint: fix or use a new trace file)", trace_path, e))
+}
+
+fn append_provenance(trace_path: &str, kind: &str, payload: &str) -> Result<(usize, String), String> {
+    let mut trace = if Path::new(trace_path).exists() {
+        let text = fs::read_to_string(trace_path)
+            .map_err(|e| format!("read {}: {}", trace_path, e))?;
+        ProofTrace::from_text(&text).map_err(|e| format!("trace {}: {}", trace_path, e))?
+    } else {
+        ProofTrace::new()
+    };
+    trace
+        .verify()
+        .map_err(|e| format!("trace {} is invalid: {}", trace_path, e))?;
+    let hash = trace.append(kind, payload);
+    let tmp = format!("{}.tmp", trace_path);
+    fs::write(&tmp, trace.to_text())
+        .and_then(|_| fs::rename(&tmp, trace_path))
+        .map_err(|e| format!("write {}: {}", trace_path, e))?;
+    Ok((trace.records.len(), hash))
 }
 
 fn load_trace(file: &str) -> Result<ProofTrace, i32> {
@@ -1941,6 +2027,96 @@ mod tests {
             ]),
             2
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn router_mutation_provenance_cli() {
+        let dir = std::env::temp_dir().join(format!("enxio-prov-cli-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let inv = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/router-inventory.json");
+        let ops = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/reconfigure-ops.json");
+        let out = dir.join("changed.json");
+        let trace = dir.join("prov.trace");
+        let o = out.to_string_lossy().to_string();
+        let t = trace.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--out".to_string(),
+                o.clone(),
+                "--trace".to_string(),
+                t.clone(),
+            ]),
+            0
+        );
+        assert_eq!(
+            run_cli(&["trace".to_string(), "verify".to_string(), t.clone()]),
+            0
+        );
+        let text = fs::read_to_string(&trace).unwrap();
+        assert!(text.contains("\"kind\":\"reconfigure\""));
+        assert_eq!(text.lines().count(), 1);
+        let rb = dir.join("rollback.json");
+        let r = rb.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "rollback".to_string(),
+                inv.to_string(),
+                o.clone(),
+                "--out".to_string(),
+                r.clone(),
+                "--trace".to_string(),
+                t.clone(),
+            ]),
+            0
+        );
+        let text2 = fs::read_to_string(&trace).unwrap();
+        assert_eq!(text2.lines().count(), 2);
+        assert!(text2.contains("\"kind\":\"rollback\""));
+        assert_eq!(
+            run_cli(&["trace".to_string(), "verify".to_string(), t.clone()]),
+            0
+        );
+        let dry_trace = dir.join("dry.trace");
+        let dt = dry_trace.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--dry-run".to_string(),
+                "--trace".to_string(),
+                dt.clone(),
+            ]),
+            0
+        );
+        assert!(!Path::new(&dt).exists(), "dry-run must not write the trace");
+        let bad_trace = dir.join("bad.trace");
+        fs::write(&bad_trace, text2.replacen("reconfigure", "tampered", 1)).unwrap();
+        let bt = bad_trace.to_string_lossy().to_string();
+        let bad_out = dir.join("should-not-exist.json");
+        let bo = bad_out.to_string_lossy().to_string();
+        assert_eq!(
+            run_cli(&[
+                "router".to_string(),
+                "reconfigure".to_string(),
+                inv.to_string(),
+                ops.to_string(),
+                "--out".to_string(),
+                bo.clone(),
+                "--trace".to_string(),
+                bt.clone(),
+            ]),
+            1
+        );
+        assert!(!Path::new(&bo).exists(), "invalid trace must abort before writing output");
         let _ = fs::remove_dir_all(&dir);
     }
 

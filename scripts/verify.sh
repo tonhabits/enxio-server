@@ -132,6 +132,24 @@ grep -q '^verified: true' "$TMP/router-rollback.txt"
 "$ENXIO" router verify "$TMP/restored.json" | tee "$TMP/restored-verify.txt"
 grep -q "attestation: $(grep -o 'attestation: [0-9a-f]*' "$TMP/router1.txt" | head -1 | cut -d' ' -f2)" "$TMP/restored-verify.txt"
 
+echo "== provenance: --trace on reconfigure/rollback (v0.11.0) =="
+"$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/prov-changed.json" --trace "$TMP/mut.trace" | tee "$TMP/mut-reconf.txt"
+grep -q '^trace: .* seq=1 head=' "$TMP/mut-reconf.txt"
+grep -q '^diff_hash: ' "$TMP/mut-reconf.txt"
+"$ENXIO" trace verify "$TMP/mut.trace" | grep -q '^records: 1'
+"$ENXIO" router rollback examples/router-inventory.json "$TMP/prov-changed.json" --out "$TMP/prov-rb.json" --trace "$TMP/mut.trace" | tee "$TMP/mut-rb.txt"
+grep -q '^trace: .* seq=2 head=' "$TMP/mut-rb.txt"
+"$ENXIO" trace verify "$TMP/mut.trace" | grep -q '^records: 2'
+"$ENXIO" trace export "$TMP/mut.trace" --json > "$TMP/mut-export.json"
+grep -q '"kind":"reconfigure"' "$TMP/mut-export.json"
+grep -q '"kind":"rollback"' "$TMP/mut-export.json"
+cp "$TMP/mut.trace" "$TMP/tampered.trace"
+sed -i 's/"kind":"reconfigure"/"kind":"tampered"/' "$TMP/tampered.trace"
+if "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --out "$TMP/should-not-exist.json" --trace "$TMP/tampered.trace" >/dev/null 2>&1; then
+  echo "reconfigure with tampered trace must fail" >&2; exit 1
+fi
+[ ! -f "$TMP/should-not-exist.json" ] || { echo "invalid trace must abort before writing" >&2; exit 1; }
+
 echo "== provenance: reconfigure -> trace append -> trace export =="
 "$ENXIO" router reconfigure examples/router-inventory.json examples/reconfigure-ops.json --dry-run > "$TMP/prov-dry.txt"
 PROV_DIFF="$(grep '^diff_hash: ' "$TMP/prov-dry.txt" | cut -d' ' -f2)"

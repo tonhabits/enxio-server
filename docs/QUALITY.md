@@ -34,6 +34,7 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | Q24 | `enxio-app` dashboard lebih kaya: view fleet (spec, quota, port, node, attestation) | DONE | v0.8.4: view ketiga `fleet` (`Tab` overview→fleet→help), baca `spec.json` + `inventory.json` state dir, tampilkan kapasitas/kuota cap 100 TB/port/spec_hash/fleet_hash/jumlah node per status/attestation/daftar node + label `SIMULATION`; `--page fleet` untuk GUI & `--once`; tes unit + verify.sh + smoke arsip (`--once --page fleet`, `--gui --page fleet` di Xvfb) |
 | Q25 | Navigasi keyboard langsung di GUI (lompat ke view tertentu tanpa siklus) | DONE | v0.9.0: `O` overview, `F` fleet, `H` help di X11 + Win32 (selain `Tab`), helper `page_for_key` + tes unit, help view & footer menyebut shortcut, APP_USAGE/README diperbarui |
 | Q26 | Status bar/footer dinamis di GUI: status daemon + verifikasi trace terkini | DONE | v0.10.0: `status_line(state_dir)` (`daemon=ok tick=N`, `trace=OK(n)`/`INVALID`/`PARSE_ERROR`/`none`, field disanitasi ASCII) + `footer_line(status)` digambar di X11 & Win32 tiap redraw/auto-refresh; tes unit (absent, live, tamper) |
+| Q27 | Provenance bawaan untuk mutasi: reconfigure/rollback mencatat `diff_hash` ke proof trace | DONE | v0.11.0: flag `--trace <file>` pada `router reconfigure` (kind `reconfigure`) dan `router rollback` (kind `rollback`); chain lama diverifikasi dulu (tamper → rc=1, tidak menulis output), tulis atomik, `--dry-run` tidak menulis trace, `--trace` tanpa nilai rc=2; tes CLI + verify.sh + smoke arsip |
 
 ## Produk utama yang dinilai (dua visi, inti — bukan sekunder)
 
@@ -89,7 +90,8 @@ Legenda: **DONE** (ada bukti terverifikasi) · **PARTIAL** · **OPEN**.
 | v0.9.2 | Refresh screenshot CLI + dashboard dari arsip v0.9.1 (attest/check-attestation, fleet view) | capture nyata + smoke arsip |
 | v0.10.0 | Q26: status bar/footer dinamis (daemon + trace) di GUI | tes unit + smoke GUI |
 | v0.10.1 | Screenshot fleet README di-refresh dari arsip v0.10.0 (footer status bar dinamis) | capture nyata + smoke arsip |
-| v0.10.x (rencana) | Audit trail reconfigure / fitur inti lanjutan | tes + docs |
+| v0.11.0 | Q27: provenance `--trace` pada reconfigure/rollback (diff_hash ke proof trace) | tes CLI + verify.sh + smoke arsip |
+| v0.11.x (rencana) | Fitur inti lanjutan (`spec` drift / audit ringkasan) | tes + docs |
 | v0.7.x (rencana) | Q19 benchmark armada besar, `trace export/append` JSON, Q17/Q18 (hint error, help per subcommand), router attestation/plan diff | tes + benchmark + docs |
 
 ## Standar pengalaman inti (acuan owner, setara rubhysant)
