@@ -19,7 +19,7 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.6.0] Spec validation rules: port endpoint conflicts, slug rules for spec/port/
   label/OS names, label value rules, at least one capacity dimension > 0.
 - [DONE v0.6.0] `spec show/diff/quota --json` canonical JSON export.
-- [NEXT] Proof trace export/import in CLI (`enxio trace append/export`), `enxio trace --json`.
+- [DONE v0.7.0] Proof trace export/import in CLI (`enxio trace append/export`), `enxio trace --json`.
 
 ## Sprint 2 — Exodus Router core (primary)
 
@@ -54,7 +54,16 @@ Priority order: **primary** (core of both visions) → **secondary** (dashboard/
 - [DONE v0.8.0] Sprint 2: router attestation/challenge record (`router attest`, `router check-attestation`).
 - [DONE v0.8.1] Sprint 2: router plan diff (`router diff [--json]`) and rollback manifest (`router rollback --out`).
 - [DONE v0.8.2] Q15 periodic research refresh (`docs/INSIGHTS-VPS.md` 2027-01-02).
-- [DONE v0.8.3] `router reconfigure --dry-run` preview + provenance workflow via `trace append`. (fleet/spec views, trace browser), optional WebGL2/WASM panel.
+- [DONE v0.8.3] `router reconfigure --dry-run` preview + provenance workflow via `trace append`.
+- [DONE v0.9.0] GUI direct view keys `O`/`F`/`H` + footer/help shortcuts.
+- [DONE v0.9.1] `enxio-app --once --page help` deterministic help text.
+- [DONE v0.10.0] Dynamic GUI footer status (daemon heartbeat + trace) — Q26.
+- [DONE v0.11.0] Provenance `--trace` for `router reconfigure`/`rollback` — Q27.
+- [DONE v0.11.1] Provenance `--trace` for `router merge`/`split`.
+- [DONE v0.12.0] `enxio audit` cross-vision deterministic report — Q28.
+- [DONE v0.12.1] README CLI screenshot refreshed from the v0.12.0 archive.
+- [DONE v0.13.0] `enxio audit --state-dir <dir>` (auto `daemon.trace`) — Q29.
+- [NEXT] Audit view in `enxio-app` (fleet/spec views, trace browser), optional WebGL2/WASM panel.
 - Service install helpers (systemd user unit / Windows Task Scheduler script).
 - Packaging polish: installers, completion scripts.
 

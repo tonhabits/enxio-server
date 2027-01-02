@@ -197,6 +197,8 @@ target/debug/enxio trace append /tmp/review.trace --kind reconfigure --payload "
 # Daemon + dashboard
 target/debug/enxio-serverd --state-dir /tmp/enxio-state --ticks 3 --interval-ms 0
 target/debug/enxio daemon status --state-dir /tmp/enxio-state
+# One-command audit of a whole state dir (spec.json + inventory.json + daemon.trace)
+target/debug/enxio audit --state-dir /tmp/enxio-state --json
 target/debug/enxio-app --once --state-dir /tmp/enxio-state
 target/debug/enxio-app --state-dir /tmp/enxio-state   # native desktop GUI (needs display)
 ```

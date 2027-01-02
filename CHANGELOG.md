@@ -3,6 +3,18 @@
 All notable changes to ENXIO-SERVER are documented here. The format follows Keep a Changelog
 and the project uses semantic versioning.
 
+## [0.13.0] - 2027-01-02
+
+### Added
+
+- `enxio audit --state-dir <dir> [--trace <file>] [--json]`: one-command fleet audit for a
+  daemon/app state directory. Reads `<dir>/spec.json` and `<dir>/inventory.json` and
+  automatically includes `<dir>/daemon.trace` when present (an explicit `--trace` overrides
+  it). Human output adds a `state_dir:` line; `--json` is byte-identical to the explicit
+  `audit <spec> <inventory> --trace <dir>/daemon.trace --json` form (same `audit_hash`).
+  Mixing `--state-dir` with positional paths is rejected (exit 2); a missing directory or
+  missing files exit 1 with an actionable hint.
+
 ## [0.12.1] - 2027-01-02
 
 ### Changed
